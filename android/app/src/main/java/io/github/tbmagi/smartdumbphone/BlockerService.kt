@@ -7,23 +7,34 @@ import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.inputmethod.InputMethodManager
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * Watches which screen is in front of the user and closes screens that a [BlockRule] forbids,
- * for example Messenger's built-in browser. It only ever presses Back or Home; it reads no text.
+ * Closes screens that a [BlockRule] forbids, for example Messenger's built-in browser. It only
+ * ever presses Back or Home; it reads no text.
  *
- * When the user turns this service off (to escape the blocking), Guard.reconcile hides the
- * guarded apps until the service is turned on again from the PC. That reconcile runs here in
- * onServiceConnected (on) and onUnbind (off), and also at boot and on every PC status call.
+ * Normally [WatcherService] switches this service on only while Messenger is in front, and the
+ * service switches itself off the moment any other window appears (the home screen, the
+ * notification panel, another app), so banking apps do not see an accessibility service.
+ *
+ * Without the watcher's permissions (the older way) the service stays on all the time, and when
+ * the user turns it off, Guard.reconcile hides Messenger until it is turned on again from the PC.
+ * That reconcile runs here in onServiceConnected (on) and onUnbind (off), at boot and on status.
  */
 class BlockerService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var rules: List<BlockRule> = emptyList()
+
+    // Watcher mode: switch off as soon as a window from any other app appears.
+    private var switchesItself = false
+
+    // Apps whose windows do not switch the service off: the guarded apps, keyboards and this app.
+    private var keepOn: Set<String> = emptySet()
 
     // The dismiss loop presses Back repeatedly while a blocked screen stays in front, then Home.
     private var dismissing = false
@@ -38,18 +49,43 @@ class BlockerService : AccessibilityService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             runCatching { setCacheEnabled(false) }
         }
+        Foreground.connected()
         reloadRules()
-        // The service is on again: let guarded apps (e.g. Messenger) be visible.
-        runCatching { Guard(this).reconcile() }
+        if (switchesItself) {
+            checkScreenInFront()
+        } else {
+            // The older, always-on way: the service is on again, so let Messenger be visible.
+            runCatching { Guard(this).reconcile() }
+        }
     }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         instance = null
         handler.removeCallbacksAndMessages(null)
+        // Only matters the older way (in watcher mode the service is off most of the time).
         // Decides from the real setting, so a temporary unbind (e.g. 'uiautomator dump') does not
         // hide anything: reconcile only hides when our entry is gone from the setting.
-        runCatching { Guard(this).reconcile() }
+        runCatching { Guard(this).let { if (!it.watcherWanted()) it.reconcile() } }
         return false
+    }
+
+    /**
+     * Just switched on by the watcher: no window event tells us what is on screen already, so
+     * use what the watcher saw. If a blocked screen is in front (the reason we were switched on),
+     * close it now; view-id rules are checked once the window can be read.
+     */
+    private fun checkScreenInFront() {
+        val pkg = Foreground.pkg ?: return
+        val cls = Foreground.cls
+        if (pkg !in keepOn) return
+        if (cls != null) lastActivity = "$pkg / $cls"
+        val activeApp = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
+        if (BlockRules.matchActivity(rules, pkg, cls) != null && (activeApp == null || activeApp == pkg)) {
+            startDismiss()
+        } else if (BlockRules.viewIdRules(rules, pkg).isNotEmpty()) {
+            contentCheckPackage = pkg
+            handler.postDelayed(contentCheck, CONTENT_DEBOUNCE_MS)
+        }
     }
 
     override fun onDestroy() {
@@ -60,13 +96,28 @@ class BlockerService : AccessibilityService() {
 
     override fun onInterrupt() {}
 
-    /** Re-reads the rules and tells the system which apps we care about. */
+    /** Re-reads the rules and tells the system which apps and events we care about. */
     fun reloadRules() {
-        rules = Guard(this).blockRules()
+        val guard = Guard(this)
+        rules = guard.blockRules()
+        switchesItself = guard.watcherWanted()
         val packages = BlockRules.guardedPackages(rules)
+        val keyboards = runCatching {
+            getSystemService(InputMethodManager::class.java).enabledInputMethodList.map { it.packageName }
+        }.getOrDefault(emptyList())
+        keepOn = packages + keyboards + packageName
+        val viewIdRules = rules.any { it.enabled && it.type == BlockRule.Type.VIEW_ID }
         runCatching {
             val info = serviceInfo ?: return@runCatching
-            info.packageNames = if (packages.isEmpty()) null else packages.toTypedArray()
+            // In watcher mode we must see other apps' windows, to switch off when one appears.
+            // The older way only the guarded apps' events are needed.
+            info.packageNames = if (switchesItself || packages.isEmpty()) null else packages.toTypedArray()
+            // Content changes are only needed for view-id rules; without them, skip that traffic.
+            info.eventTypes = if (viewIdRules) {
+                AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+            } else {
+                AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+            }
             serviceInfo = info
         }
     }
@@ -74,6 +125,17 @@ class BlockerService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         val pkg = event.packageName?.toString() ?: return
+        if (switchesItself && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            pkg !in keepOn && !(dismissing && pkg == SYSTEM_UI)
+        ) {
+            // Another app's window (home screen, notification panel, a banking app ...): switch
+            // off now, before that app can see us. The watcher switches us on again when
+            // Messenger comes back to the front.
+            stopDismiss()
+            Foreground.suppress()
+            BlockerSetting.set(this, false)
+            return
+        }
         if (pkg == packageName) return
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
@@ -222,6 +284,7 @@ class BlockerService : AccessibilityService() {
         private const val MAX_BACK = 4
         private const val MAX_NODES = 400
         private const val MAX_DEPTH = 40
+        private const val SYSTEM_UI = "com.android.systemui"
 
         /** Class-name fragments that mean "popup/dialog/menu", not a screen the user moved to. */
         private val TRANSIENT_MARKERS = listOf(

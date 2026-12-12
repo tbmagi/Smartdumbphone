@@ -67,11 +67,15 @@ class StatusActivity : Activity() {
                     getString(
                         when {
                             !status.optBoolean("blockingEnabled") -> R.string.status_blocking_disabled
+                            status.optBoolean("watcherReady") -> R.string.status_blocking_watcher
                             status.optBoolean("blockerInSetting") -> R.string.status_blocking_on
                             else -> R.string.status_blocking_off
                         }
                     )
                 )
+                if (status.optBoolean("blockingEnabled") && status.optBoolean("blockerFailed")) {
+                    appendLine(getString(R.string.status_blocking_failed))
+                }
             }
         }
         appendLine()

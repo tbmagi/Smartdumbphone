@@ -10,7 +10,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Process
 import android.os.UserManager
-import android.provider.Settings
 import android.provider.Telephony
 import android.util.Base64
 import android.telecom.TelecomManager
@@ -72,23 +71,24 @@ class Guard(context: Context) {
             prefs.edit().putStringSet(KEY_GUARD_HIDDEN, value).commit()
         }
 
-    private val blockerComponent = ComponentName(ctx, BlockerService::class.java)
+    private val blockerComponent = BlockerSetting.component(ctx)
 
-    /** True when our accessibility service is listed in the system's enabled-services setting. */
-    private fun isBlockerEnabledInSetting(): Boolean {
-        val value = runCatching {
-            Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-        }.getOrNull()
-        if (value.isNullOrBlank() || value == "null") return false
-        return value.split(':').any { ComponentName.unflattenFromString(it) == blockerComponent }
-    }
+    /** Apps that have blocking rules (Messenger). */
+    fun guardedPackages(): Set<String> = BlockRules.guardedPackages(blockRules())
 
-    /** Apps that have blocking rules and must be hidden whenever the service is off. */
-    private fun guardedPackages(): Set<String> = BlockRules.guardedPackages(blockRules())
+    /**
+     * True when the watcher should run: blocking is wanted, there are rules, and the PC has
+     * granted the two permissions it needs. The blocking service is then only on while
+     * Messenger is in front. Without the permissions the service must stay on all the time
+     * (the older way), and Messenger is hidden whenever it is off.
+     */
+    fun watcherWanted(): Boolean =
+        isDeviceOwner && blockingEnabled && guardedPackages().isNotEmpty() && WatcherService.permissionsOk(ctx)
 
     fun status(): JSONObject {
         reconcile()
         val json = ok()
+            .put("protocol", PROTOCOL)
             .put("deviceOwner", isDeviceOwner)
             .put("testOnly", (ctx.applicationInfo.flags and ApplicationInfo.FLAG_TEST_ONLY) != 0)
             .put("appVersion", appVersion())
@@ -116,8 +116,13 @@ class Guard(context: Context) {
             // In-app browser / Reels blocking.
             val guarded = guardedPackages()
             json.put("blockingEnabled", blockingEnabled)
-            json.put("blockerInSetting", isBlockerEnabledInSetting())
+            json.put("blockerInSetting", BlockerSetting.isOn(ctx))
             json.put("blockerConnected", BlockerService.instance != null)
+            json.put("canWriteSettings", BlockerSetting.canWrite(ctx))
+            json.put("usageAccess", WatcherService.hasUsageAccess(ctx))
+            json.put("watcherReady", WatcherService.permissionsOk(ctx))
+            json.put("watcherRunning", WatcherService.running)
+            json.put("blockerFailed", Foreground.failed)
             json.put("blockerComponent", blockerComponent.flattenToString())
             json.put("ruleCount", blockRules().count { it.enabled })
             val guardedJson = JSONArray()
@@ -150,7 +155,7 @@ class Guard(context: Context) {
         return rules()
     }
 
-    /** Turns in-app browser blocking on or off (the PC also enables the service separately). */
+    /** Turns Messenger browser blocking on or off (the PC grants the permissions first). */
     fun setBlocking(arg: String?): JSONObject {
         notOwner()?.let { return it }
         blockingEnabled = when (arg) {
@@ -166,7 +171,10 @@ class Guard(context: Context) {
     fun capture(): JSONObject {
         notOwner()?.let { return it }
         val service = BlockerService.instance
-            ?: return fail("Blokeringstjenesten er ikke slået til. Slå den til fra pc'en først.")
+            ?: return fail(
+                "Blokeringen kører ikke lige nu. Slå 'Bloker browser' til ved Messenger, åbn Messenger " +
+                    "på telefonen, og prøv igen."
+            )
         return service.captureScreen(CAPTURE_TIMEOUT_MS)
     }
 
@@ -265,6 +273,9 @@ class Guard(context: Context) {
         // with no admin left to clear it.
         for (info in installedApps()) runCatching { dpm.setUninstallBlocked(admin, info.packageName, false) }
         for (restriction in PROTECTION + INSTALL_LOCK) dpm.clearUserRestriction(admin, restriction)
+        // Stop the Messenger watcher and switch the blocking service off.
+        WatcherService.stop(ctx)
+        BlockerSetting.set(ctx, false)
         prefs.edit().clear().commit()
         @Suppress("DEPRECATION") // Still works on Android 14 and is the app's own way out.
         dpm.clearDeviceOwnerApp(ctx.packageName)
@@ -278,12 +289,17 @@ class Guard(context: Context) {
         runCatching {
             if (!dpm.isBackupServiceEnabled(admin)) dpm.setBackupServiceEnabled(admin, true)
         }
-        // When blocking is wanted, guarded apps (e.g. Messenger) are hidden whenever the service
-        // is off, so the in-app browser cannot be reached without the blocking in place. Only
-        // apps that are safe to hide are guard-hidden; a rule naming a system app can never hide it.
+        // Messenger blocking: with the PC's permissions, the watcher switches the service on only
+        // while Messenger is in front. Without them, the service must be on all the time, and
+        // guarded apps (Messenger) are hidden whenever it is off, so the in-app browser cannot be
+        // reached without the blocking in place. That also covers a permission being taken away.
+        // Only apps that are safe to hide are guard-hidden; a rule naming a system app never is.
+        val watcher = watcherWanted()
+        if (watcher) WatcherService.start(ctx) else WatcherService.stop(ctx)
+        if (!blockingEnabled) BlockerSetting.set(ctx, false) // the PC also does this over adb
         val lookups = lookups()
         val guardHide =
-            if (blockingEnabled && !isBlockerEnabledInSetting()) {
+            if (blockingEnabled && !watcher && !BlockerSetting.isOn(ctx)) {
                 guardedPackages().filter { pkg ->
                     val info = appInfo(pkg)
                     info != null && info.isInstalledForUser() && refuseReason(info, lookups) == null
@@ -438,6 +454,9 @@ class Guard(context: Context) {
         private const val KEY_BLOCKING = "blocking"
         private const val KEY_GUARD_HIDDEN = "guardHidden"
         private const val CAPTURE_TIMEOUT_MS = 2000L
+
+        /** Raised when the PC needs new status fields; the PC asks for an update if it is older. */
+        private const val PROTOCOL = 3
 
         /** On from the first lock or unlock. Only "release" removes it again. */
         val PROTECTION = listOf(

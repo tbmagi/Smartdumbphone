@@ -14,8 +14,13 @@
     <string name="status_test_mode">Testtilstand: kan fjernes igen fra pc\'en.</string>
     <string name="status_version">Version %1$s · Android %2$s</string>
     <string name="status_blocking_disabled">Browseren i Messenger er ikke blokeret.</string>
-    <string name="status_blocking_on">Browseren i Messenger er blokeret.</string>
+    <string name="status_blocking_on">Browseren i Messenger er blokeret. Blokeringen er altid tændt (den gamle måde), så nogle bankapps vil ikke starte.</string>
+    <string name="status_blocking_watcher">Browseren i Messenger er blokeret. Blokeringen er kun tændt, mens Messenger er åben.</string>
+    <string name="status_blocking_failed">Blokeringen kunne ikke tændes, sidst Messenger var åben.</string>
     <string name="status_blocking_off">Messenger-blokeringen er slået fra på telefonen, så Messenger er skjult, indtil den slås til igen.</string>
     <string name="blocker_label">DumbSmartPhone (Messenger-blokering)</string>
     <string name="blocker_description">Lukker den indbyggede browser i Messenger ved at trykke tilbage. Slås til og fra fra computeren.</string>
+    <string name="watcher_channel">Messenger-blokering</string>
+    <string name="watcher_title">Messenger-blokering er klar</string>
+    <string name="watcher_text">Blokeringen tændes kun, mens Messenger er åben.</string>
 </resources>
