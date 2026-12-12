@@ -25,9 +25,13 @@ def friendly(error):
     return text
 
 
+# The phone app's status format this program needs (the phone sends it as "protocol").
+PROTOCOL = 3
+
+
 def is_current_phone_app(status):
-    """False when the phone runs an older app version that has no list of marked apps."""
-    return "marked" in status
+    """False when the phone runs an older app version than this program needs."""
+    return status.get("protocol", 0) >= PROTOCOL
 
 
 def mode_title(status):
@@ -52,12 +56,17 @@ def lock_button_text(status):
 
 
 def hint(status):
-    """A short Danish tip about unmarked apps that could get around the lock, or ''."""
+    """Short Danish warnings above the list (unmarked apps that get around the lock, a Messenger
+    blocking that did not come on), or ''."""
+    lines = []
     apps = (status.get("unmarkedBrowsers") or []) + (status.get("unmarkedAdbApps") or [])
-    if not apps:
-        return ""
-    them = "den" if len(apps) == 1 else "dem"
-    return "Tip: %s kan bruges til at komme uden om låsen. Sæt flueben ved %s i listen." % (_names(apps), them)
+    if apps:
+        them = "den" if len(apps) == 1 else "dem"
+        lines.append("Tip: %s kan bruges til at komme uden om låsen. Sæt flueben ved %s i listen."
+                     % (_names(apps), them))
+    if blocking_state(status) == "on" and status.get("blockerFailed"):
+        lines.append(BLOCKER_FAILED)
+    return "\n".join(lines)
 
 
 def app_rows(apps, status, search=""):
@@ -112,14 +121,22 @@ def app_rows(apps, status, search=""):
 
 # ----- Messenger: closing its built-in browser -----
 
-def enable_blocking(phone, status):
-    """Turns on Messenger browser blocking.
+BLOCKER_FAILED = (
+    "Messenger-blokeringen kunne ikke tændes, sidst Messenger var åben. Sæt DumbSmartPhone til "
+    "'Ubegrænset' under Batteri i appens indstillinger på telefonen, og klik på 'Bloker browser' "
+    "ved Messenger to gange (fra og til)."
+)
 
-    Enables the service in the system setting FIRST, then marks blocking as wanted, so the
-    phone never needs to hide (force-stop) Messenger on the way in.
+
+def enable_blocking(phone, status):
+    """Turns on Messenger browser blocking. Returns what failed (see Phone.enable_blocker).
+
+    The permissions are granted FIRST, then blocking is marked wanted, so the phone never needs
+    to hide (force-stop) Messenger on the way in.
     """
-    phone.enable_blocker(status.get("blockerComponent", ""))
+    problems = phone.enable_blocker(status.get("blockerComponent", ""))
     phone.call("setblocking", "on")
+    return problems
 
 
 def disable_blocking(phone, status):
@@ -133,23 +150,30 @@ def blocking_state(status):
 
     'off'               blocking not wanted.
     'norules'           wanted, but no rules are active.
-    'on'                wanted, the service is running.
-    'starting'          wanted and enabled, but the service has not reported in yet.
-    'disabled_on_phone' wanted, but the service was turned off on the phone (Messenger hidden).
+    'on'                wanted; the phone switches it on only while Messenger is open.
+    'starting'          wanted, but the phone has not started it yet.
+    'always_on'         wanted, and on all the time (the older way: banking apps may refuse to run).
+    'disabled_on_phone' wanted, but switched off on the phone or a permission is missing
+                        (Messenger is hidden until it is fixed from the PC).
     """
     if not status.get("blockingEnabled"):
         return "off"
     if not status.get("ruleCount"):
         return "norules"
+    if status.get("watcherReady"):
+        return "on" if status.get("watcherRunning") else "starting"
     if status.get("blockerConnected"):
-        return "on"
+        return "always_on"
     if status.get("blockerInSetting"):
         return "starting"
     return "disabled_on_phone"
 
 
 def blocking_turn_on(state):
-    """Whether clicking the Messenger toggle should enable (rather than disable) blocking."""
+    """Whether clicking the Messenger toggle should enable (rather than disable) blocking.
+
+    'always_on' is not decided here: the window asks whether to upgrade it or turn it off.
+    """
     return state in ("off", "disabled_on_phone")
 
 
@@ -157,9 +181,11 @@ def messenger_extra(status):
     """The short text in Messenger's 'Ekstra' column; clicking it toggles the blocking."""
     state = blocking_state(status)
     if state == "on":
-        return "Bloker browser: Ja"
+        return "Bloker browser: Ja (virkede ikke sidst)" if status.get("blockerFailed") else "Bloker browser: Ja"
     if state == "starting":
         return "Bloker browser: Ja (starter …)"
+    if state == "always_on":
+        return "Bloker browser: Ja (klik for at opdatere)"
     if state == "norules":
         return "Bloker browser: Ja (ingen regler)"
     if state == "disabled_on_phone":
@@ -171,15 +197,42 @@ def blocking_text(status):
     """A Danish sentence about Messenger browser blocking, for the message line."""
     state = blocking_state(status)
     if state == "on":
-        return "Browseren i Messenger blokeres. Åbner du et link i Messenger, lukkes det med det samme."
+        if status.get("blockerFailed"):
+            return BLOCKER_FAILED
+        return ("Browseren i Messenger blokeres. Blokeringen er kun tændt, mens Messenger er åben, "
+                "så bankapps ikke ser den. Prøv at åbne et link i Messenger: det skal lukke med det samme.")
     if state == "starting":
-        return "Messenger-blokeringen starter op på telefonen …"
+        return "Messenger-blokeringen starter op på telefonen. Tryk Opdater om lidt."
+    if state == "always_on":
+        return ("Browseren i Messenger blokeres på den gamle måde, hvor blokeringen altid er tændt, "
+                "så nogle bankapps ikke vil starte. Klik på 'Bloker browser' ved Messenger for at "
+                "gøre den bankvenlig.")
     if state == "norules":
         return "Messenger-blokeringen er slået til, men der er ingen aktive regler, så intet blokeres."
     if state == "disabled_on_phone":
         return ("Messenger-blokeringen er slået fra på telefonen, så Messenger er skjult. "
                 "Klik på 'Bloker browser' for at slå den til igen.")
     return "Browseren i Messenger blokeres ikke. Klik på 'Bloker browser' for at slå det til."
+
+
+def enable_problems_text(problems):
+    """What to do when the phone refused a permission while turning the blocking on, or ''."""
+    if "permission" in problems:
+        return (
+            "Telefonen ville ikke give DumbSmartPhone lov til selv at tænde og slukke blokeringen. "
+            "Indtil det er ordnet, er blokeringen altid tændt, så nogle bankapps vil ikke starte.\n"
+            "Sådan ordner du det: Åbn Indstillinger > Systemindstillinger > Udviklerindstillinger "
+            "på telefonen, og slå 'Deaktiver tilladelsesovervågning' til (på engelsk: 'Disable "
+            "permission monitoring'), hvis den findes. Klik derefter på 'Bloker browser' ved "
+            "Messenger igen. Virker det stadig ikke, så send mig et billede af beskeden."
+        )
+    if "usage" in problems:
+        return (
+            "Telefonen ville ikke give DumbSmartPhone adgang til at se, hvilken app der er åben. "
+            "Indtil det er ordnet, er blokeringen altid tændt, så nogle bankapps vil ikke starte. "
+            "Klik på 'Bloker browser' ved Messenger igen. Virker det stadig ikke, så skriv til mig."
+        )
+    return ""
 
 
 def capture_text(screen):

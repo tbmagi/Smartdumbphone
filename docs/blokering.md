@@ -9,12 +9,21 @@ andre apps have noget lignende senere, laver vi det sammen.
 
 ## Sådan virker det
 
-- Telefon-appen får en **tilgængelighedstjeneste**. Den holder kun øje med Messenger
-  og trykker automatisk *tilbage*, når Messengers browser dukker op. Den læser ikke,
-  hvad der står på skærmen.
+- Telefon-appen har en **tilgængelighedstjeneste**, som trykker automatisk *tilbage*,
+  når Messengers browser dukker op. Den læser ikke, hvad der står på skærmen.
+- **Tjenesten er kun tændt, mens Messenger er åben.** Mange bankapps (og MitID) nægter at
+  starte, hvis en tilgængelighedstjeneste er tændt. Derfor tænder appen den først, når du
+  åbner Messenger, og slukker den med det samme, når du forlader Messenger. Det gælder
+  også, hvis du trækker notifikationerne ned og trykker på en notifikation fra banken.
+- For at vide, hvornår Messenger er åben, tjekker appen én gang i sekundet, hvilken app
+  der er åben. Den kan se app-navnet, men ikke hvad der står på skærmen. Det sker kun,
+  mens skærmen er tændt, og bruger meget lidt strøm.
+- Så længe blokeringen er slået til, står der en diskret notifikation: *Messenger-blokering
+  er klar*. Den viser, at appen kører.
 - Tjenesten slås **til og fra fra pc'en**, aldrig på telefonen.
-- **Hvis tjenesten bliver slået fra på telefonen** (fx for at omgå blokeringen), skjuler
-  appen automatisk Messenger, indtil tjenesten slås til igen fra pc'en.
+- **Hvis en af appens tilladelser bliver fjernet på telefonen** (fx for at omgå
+  blokeringen), skjuler appen automatisk Messenger, indtil blokeringen slås til igen fra
+  pc'en.
 - Reglerne for, hvad der blokeres, ligger i appen og kan opdateres fra pc'en, hvis
   Messenger ændrer sig.
 
@@ -24,18 +33,23 @@ andre apps have noget lignende senere, laver vi det sammen.
 2. Find **Messenger** i listen. I kolonnen **Ekstra** står *Bloker browser: Nej*. Klik
    på teksten.
 
-Der står nu *Bloker browser: Ja*, og telefonens statusskærm viser, at browseren i
-Messenger er blokeret.
+Pc'en giver nu telefon-appen to tilladelser: lov til selv at tænde og slukke tjenesten
+og adgang til at se, hvilken app der er åben. Derefter står der *Bloker browser: Ja*.
 
-Første gang kan Android spærre for tjenesten ("begrænsede indstillinger"). Så skriver
-pc-programmet, at du skal slå **DumbSmartPhone (Messenger-blokering)** til én gang i
-*Indstillinger > Tilgængelighed* på telefonen og trykke *Tillad*. Derefter klarer pc'en
-det selv.
+**Står der en besked om "tilladelsesovervågning"**, ville telefonen ikke give tilladelsen.
+Så skal du én gang slå *Deaktiver tilladelsesovervågning* til (på engelsk *Disable
+permission monitoring*) under *Indstillinger > Systemindstillinger >
+Udviklerindstillinger* og klikke på *Bloker browser* igen. Indtil da er blokeringen
+altid tændt (den gamle måde), og nogle bankapps vil ikke starte.
 
-Prøv at åbne et link i Messenger. Skærmen skal lukke sig selv igen med det samme.
+**Har du brugt blokeringen før denne opdatering**, står der *Bloker browser: Ja (klik for
+at opdatere)*. Klik på teksten, og vælg **Ja** for at gøre den bankvenlig.
 
-> **Bemærk:** Omkring et døgn efter, at tjenesten er slået til første gang, viser Android
-> måske en besked om, at appen "kan se og styre din skærm". Det er normalt og forventet.
+Prøv så:
+
+1. Åbn et link i Messenger. Det skal lukke sig selv igen med det samme.
+2. Gå ud af Messenger, og åbn din bankapp og MitID. De skal virke.
+3. Åbn Messenger, træk notifikationerne ned, og åbn banken derfra. Den skal også virke.
 
 ## Reels i Messenger
 
@@ -54,21 +68,34 @@ Filen indeholder kun tekniske navne på elementerne på skærmen, ikke dine besk
 
 ## Slå blokering fra
 
-Klik på *Bloker browser: Ja* ud for Messenger i pc-programmet. Tjenesten slås fra, og
-Messenger er ikke længere skjult af blokeringen.
+Klik på *Bloker browser: Ja* ud for Messenger i pc-programmet. Tjenesten og
+notifikationen forsvinder, og Messenger er ikke længere skjult af blokeringen.
 
 ## Hvis Messenger pludselig er skjult
 
-Står der *Bloker browser: Ja (slået fra på telefonen)* ud for Messenger, er tjenesten
-blevet slået fra på telefonen. Messenger er skjult, indtil den slås til igen. Klik på
-teksten for at slå den til igen.
+Står der *Bloker browser: Ja (slået fra på telefonen)* ud for Messenger, er blokeringen
+eller en af dens tilladelser blevet slået fra på telefonen. Messenger er skjult, indtil den
+slås til igen. Klik på teksten for at slå den til igen.
+
+## Hvis blokeringen ikke tænder
+
+Står der *Bloker browser: Ja (virkede ikke sidst)*, kunne tjenesten ikke tændes, sidst
+Messenger var åben. Det sker typisk, hvis telefonen har lukket appen for at spare strøm:
+
+1. Hold fingeren på DumbSmartPhone-ikonet på telefonen, og vælg *Appinfo* (eller find
+   appen under *Indstillinger > Apps*).
+2. Vælg *Batteriforbrug*, og sæt den til **Ubegrænset** (eller slå *Tillad
+   baggrundsaktivitet* til).
+3. Klik på *Bloker browser* ved Messenger i pc-programmet to gange (fra og til igen).
 
 ## Begrænsninger
 
 - En skærm kan nå at blinke kort, før den lukkes igen. Det er normalt for denne måde at
   blokere på.
 - Blokeringen gælder kun Messenger. Andre apps med indbygget browser er ikke blokeret.
-- Mens tjenesten er slået til, kan nogle bankapps nægte at starte, fordi de ikke vil
-  køre, når en tilgængelighedstjeneste er aktiv.
+- Åbner du banken meget hurtigt direkte fra Messenger (fx via en deling), kan banken nå
+  at se tjenesten i et øjeblik. Gå i så fald ud af Messenger først.
+- En skærm kan nå at være åben i op til et par sekunder, hvis den åbnes lige efter, at du
+  har trukket notifikationerne ned i Messenger.
 - Når Messenger bliver opdateret, kan navnene ændre sig, så en regel skal opdateres. Den
   generelle browser-regel er lavet, så den holder på tværs af de fleste opdateringer.

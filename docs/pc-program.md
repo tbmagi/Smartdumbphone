@@ -74,7 +74,8 @@ Knappen øverst til højre skifter mellem de to tilstande:
   bruge.
 - **Bemærkning** fortæller fx, om appen er en browser, eller om den er skjult lige nu.
 - **Ekstra** bruges kun ved **Messenger**: *Bloker browser: Ja/Nej*. Klik på teksten
-  for at slå blokeringen af Messengers indbyggede browser til eller fra (se
+  for at slå blokeringen af Messengers indbyggede browser til eller fra. Blokeringen er
+  kun tændt, mens Messenger er åben, så bankapps ikke ser den (se
   [blokering.md](blokering.md)).
 - Skriv i **Søg** for at finde en app ud fra navn eller pakkenavn. **Opdater** henter
   listen igen fra telefonen.

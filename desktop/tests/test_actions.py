@@ -57,6 +57,7 @@ class SetMarkedTest(unittest.TestCase):
 
 
 STATUS = {
+    "protocol": 3,
     "deviceOwner": True,
     "locked": True,
     "protected": True,
@@ -87,15 +88,36 @@ class BlockingTest(unittest.TestCase):
     def test_states(self):
         self.assertEqual(actions.blocking_state({}), "off")
         base = {"blockingEnabled": True, "ruleCount": 2}
-        self.assertEqual(actions.blocking_state(dict(base, blockerConnected=True)), "on")
+        self.assertEqual(actions.blocking_state({"blockingEnabled": True, "ruleCount": 0}), "norules")
+        # With the watcher's permissions: on only while Messenger is open.
+        watcher = dict(base, watcherReady=True)
+        self.assertEqual(actions.blocking_state(dict(watcher, watcherRunning=True)), "on")
+        self.assertEqual(actions.blocking_state(watcher), "starting")
+        # Without them: the older always-on way, or switched off on the phone.
+        self.assertEqual(actions.blocking_state(dict(base, blockerConnected=True)), "always_on")
         self.assertEqual(actions.blocking_state(dict(base, blockerInSetting=True)), "starting")
         self.assertEqual(actions.blocking_state(dict(base)), "disabled_on_phone")
-        self.assertEqual(actions.blocking_state({"blockingEnabled": True, "ruleCount": 0}), "norules")
+
+    def test_extra_texts(self):
+        on = {"blockingEnabled": True, "ruleCount": 2, "watcherReady": True, "watcherRunning": True}
+        self.assertEqual(actions.messenger_extra(on), "Bloker browser: Ja")
+        self.assertIn("virkede ikke", actions.messenger_extra(dict(on, blockerFailed=True)))
+        self.assertIn("Batteri", actions.hint(dict(on, blockerFailed=True)))
+        self.assertEqual(actions.hint(on), "")
+        always = {"blockingEnabled": True, "ruleCount": 2, "blockerConnected": True}
+        self.assertIn("opdatere", actions.messenger_extra(always))
+        self.assertIn("bankvenlig", actions.blocking_text(always))
+
+    def test_problem_texts(self):
+        self.assertIn("tilladelsesovervågning", actions.enable_problems_text(["permission"]))
+        self.assertIn("se, hvilken app", actions.enable_problems_text(["usage"]))
+        self.assertEqual(actions.enable_problems_text([]), "")
 
     def test_toggle_direction(self):
         self.assertTrue(actions.blocking_turn_on("off"))
         self.assertTrue(actions.blocking_turn_on("disabled_on_phone"))
         self.assertFalse(actions.blocking_turn_on("on"))
+        self.assertFalse(actions.blocking_turn_on("starting"))
 
     def test_starting_text_makes_no_hidden_claim(self):
         text = actions.blocking_text({"blockingEnabled": True, "ruleCount": 2, "blockerInSetting": True})
@@ -110,12 +132,14 @@ class BlockingTest(unittest.TestCase):
                 return {"ok": True}
             def enable_blocker(self, c):
                 self.events.append(("enable", c))
+                return ["usage"]
             def disable_blocker(self, c):
                 self.events.append(("disable", c))
         st = {"blockerComponent": "pkg/pkg.BlockerService"}
         # Enabling: the service goes into the setting BEFORE blocking is marked wanted,
         # so Messenger is never force-stopped on the way in.
-        p = P(); actions.enable_blocking(p, st)
+        p = P()
+        self.assertEqual(actions.enable_blocking(p, st), ["usage"])
         self.assertEqual(p.events, [("enable", "pkg/pkg.BlockerService"), ("call", "setblocking", "on")])
         p = P(); actions.disable_blocking(p, st)
         self.assertEqual(p.events, [("call", "setblocking", "off"), ("disable", "pkg/pkg.BlockerService")])
@@ -149,6 +173,7 @@ class TextTest(unittest.TestCase):
     def test_old_phone_app_is_detected(self):
         self.assertTrue(actions.is_current_phone_app(STATUS))
         self.assertFalse(actions.is_current_phone_app({"deviceOwner": True, "hidden": []}))
+        self.assertFalse(actions.is_current_phone_app({"deviceOwner": True, "marked": []}))  # 0.2.0
 
     def test_friendly_error_uses_button_name(self):
         error = PhoneError("x er fjernet. Er telefonen låst? Åbn den først.")
@@ -202,7 +227,7 @@ class AppRowsTest(unittest.TestCase):
         rows = self.rows()
         self.assertEqual(rows["com.facebook.orca"]["extra"], "Bloker browser: Nej")
         self.assertEqual([p for p, r in rows.items() if r["extra"]], ["com.facebook.orca"])
-        on = self.rows(dict(STATUS, blockingEnabled=True, ruleCount=2, blockerConnected=True))
+        on = self.rows(dict(STATUS, blockingEnabled=True, ruleCount=2, watcherReady=True, watcherRunning=True))
         self.assertEqual(on["com.facebook.orca"]["extra"], "Bloker browser: Ja")
 
     def test_search_matches_name_or_package(self):

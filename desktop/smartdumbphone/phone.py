@@ -174,31 +174,34 @@ class Phone:
         return self.call("setrules", b64, arg_pattern=_SAFE_B64)
 
     def enable_blocker(self, component):
-        """Turns the accessibility service on. Returns True if the setting stuck, else False.
+        """Lets the phone app switch Messenger blocking on and off by itself.
 
-        Android 14 can silently strip an accessibility service enabled over adb when the app's
-        "restricted settings" are not allowed, so this allows them first and then checks that
-        our component is still there a moment later.
+        Grants the two permissions the app's watcher needs (switching the accessibility service,
+        and seeing which app is in front), so the blocking is only on while Messenger is open
+        and banking apps do not see it. Returns a list of what failed, empty when all went well:
+        'permission' (OnePlus: "Disable permission monitoring" may be needed) or 'usage'.
+
+        If the app cannot switch the service itself, the service is switched on permanently
+        instead (the older way), so the blocking still works.
         """
-        # Best-effort: allow restricted settings for our app (harmless if already allowed).
+        # Android 14 can strip an accessibility service of an app whose "restricted settings"
+        # are not allowed. Best-effort, harmless if already allowed.
         for op in ("ACCESS_RESTRICTED_SETTINGS", "ACCESS_ACCESSIBILITY"):
-            try:
-                self.shell(["appops", "set", APP_PACKAGE, op, "allow"])
-            except PhoneError:
-                pass
-        self._set_accessibility(component, present=True)
-        return self.blocker_in_setting(component)
+            self._try_shell(["appops", "set", APP_PACKAGE, op, "allow"])
+        problems = []
+        if not self._try_shell(["pm", "grant", APP_PACKAGE, "android.permission.WRITE_SECURE_SETTINGS"]):
+            problems.append("permission")
+        if not self._try_shell(["appops", "set", APP_PACKAGE, "GET_USAGE_STATS", "allow"]):
+            problems.append("usage")
+        # Shows the watcher's quiet notification. Not needed for the blocking itself.
+        self._try_shell(["pm", "grant", APP_PACKAGE, "android.permission.POST_NOTIFICATIONS"])
+        if problems:
+            self._set_accessibility(component, present=True)
+        return problems
 
     def disable_blocker(self, component):
         """Turns the accessibility service off by removing it from the system setting."""
         self._set_accessibility(component, present=False)
-
-    def blocker_in_setting(self, component):
-        """Whether our accessibility service is currently listed in the system setting."""
-        current = self.shell(["settings", "get", "secure", ACCESSIBILITY_KEY]).stdout.strip()
-        if current in ("", "null"):
-            return False
-        return component in [e for e in current.split(":") if e]
 
     def _set_accessibility(self, component, present):
         if not _SAFE_COMPONENT.match(component or ""):
@@ -214,6 +217,15 @@ class Phone:
             # Avoid writing an empty value (adb-shell quoting is unreliable); clear it instead.
             self.shell(["settings", "delete", "secure", ACCESSIBILITY_KEY])
         self.shell(["settings", "put", "secure", "accessibility_enabled", "1" if present or entries else "0"])
+
+    def _try_shell(self, args):
+        """Runs an adb shell command. True if it worked, False if the phone refused it."""
+        try:
+            result = self.shell(args)
+        except PhoneError:
+            return False
+        output = result.stdout + "\n" + result.stderr
+        return result.returncode == 0 and "Exception" not in output and "Error" not in output
 
     def shell(self, args, timeout=30):
         """Runs a raw adb shell command (used for the accessibility setting). Returns the result."""

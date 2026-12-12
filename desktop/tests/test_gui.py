@@ -37,6 +37,9 @@ class FakePhone:
         self.service_on = False
         self.released = False
         self.old_app = False
+        # The watcher's permissions (granted by the PC); refuse_grant makes the grant fail.
+        self.granted = False
+        self.refuse_grant = False
 
     def connect(self):
         return "ABC123"
@@ -47,7 +50,11 @@ class FakePhone:
 
     def enable_blocker(self, component):
         self.calls.append(("enable_blocker", component))
-        self.service_on = True
+        if self.refuse_grant:
+            self.service_on = True  # falls back to the older always-on way
+            return ["permission"]
+        self.granted = True
+        return []
 
     def disable_blocker(self, component):
         self.calls.append(("disable_blocker", component))
@@ -60,10 +67,10 @@ class FakePhone:
         self.calls.append((method, arg))
         if method == "status":
             if self.released:
-                return {"ok": True, "deviceOwner": False, "android": "14", "appVersion": "0.2.0"}
+                return {"ok": True, "protocol": 3, "deviceOwner": False, "android": "14", "appVersion": "0.3.0"}
             status = {
-                "ok": True, "deviceOwner": True, "locked": self.locked, "protected": True,
-                "android": "14", "appVersion": "0.2.0",
+                "ok": True, "protocol": 3, "deviceOwner": True, "locked": self.locked, "protected": True,
+                "android": "14", "appVersion": "0.3.0",
                 "marked": [{"package": p, "label": p, "hidden": self.hidden(p)} for p in sorted(self.marked)],
                 "unmarkedBrowsers": [] if "org.mozilla.firefox" in self.marked
                 else [{"package": "org.mozilla.firefox", "label": "Firefox"}],
@@ -71,12 +78,15 @@ class FakePhone:
                 "blockingEnabled": self.blocking,
                 "blockerConnected": self.service_on,
                 "blockerInSetting": self.service_on,
+                "watcherReady": self.granted,
+                "watcherRunning": self.granted and self.blocking,
+                "blockerFailed": False,
                 "blockerComponent": "io.github.tbmagi.smartdumbphone/io.github.tbmagi.smartdumbphone.BlockerService",
                 "ruleCount": 2,
                 "guardedApps": [{"package": MESSENGER, "label": "Messenger"}],
             }
             if self.old_app:
-                del status["marked"]
+                del status["protocol"]
             return status
         if method == "list":
             return {"ok": True, "apps": [
@@ -212,10 +222,54 @@ class GuiTest(unittest.TestCase):
         self.assertIn(("setblocking", "on"), self.phone.calls)
         self.assertTrue(any(c[0] == "enable_blocker" for c in self.phone.calls))
         self.assertEqual(self.app.tree.set(MESSENGER, "extra"), "Bloker browser: Ja")
+        self.assertIn("kun tændt, mens Messenger er åben", self.app.message_var.get())
         self.click(MESSENGER, "extra")
         self.assertIn(("setblocking", "off"), self.phone.calls)
         self.assertTrue(any(c[0] == "disable_blocker" for c in self.phone.calls))
         self.assertEqual(self.app.tree.set(MESSENGER, "extra"), "Bloker browser: Nej")
+
+    def test_refused_permission_explains_and_keeps_blocking_on(self):
+        self.phone.refuse_grant = True
+        self.click(MESSENGER, "extra")
+        self.assertIn("tilladelsesovervågning", self.app.message_var.get())
+        self.assertEqual(self.app.tree.set(MESSENGER, "extra"), "Bloker browser: Ja (klik for at opdatere)")
+
+    def test_always_on_blocking_offers_upgrade(self):
+        from unittest import mock
+
+        # The older way: blocking on all the time, no watcher permissions yet.
+        self.phone.blocking = True
+        self.phone.service_on = True
+        self.app.refresh()
+        self.wait_until_idle()
+        self.assertEqual(self.app.tree.set(MESSENGER, "extra"), "Bloker browser: Ja (klik for at opdatere)")
+        with mock.patch.object(self.gui.messagebox, "askyesnocancel", return_value=True):
+            self.click(MESSENGER, "extra")
+        self.assertTrue(self.phone.granted)
+        self.assertEqual(self.app.tree.set(MESSENGER, "extra"), "Bloker browser: Ja")
+
+    def test_always_on_blocking_can_be_turned_off(self):
+        from unittest import mock
+
+        self.phone.blocking = True
+        self.phone.service_on = True
+        self.app.refresh()
+        self.wait_until_idle()
+        with mock.patch.object(self.gui.messagebox, "askyesnocancel", return_value=False):
+            self.click(MESSENGER, "extra")
+        self.assertIn(("setblocking", "off"), self.phone.calls)
+        self.assertEqual(self.app.tree.set(MESSENGER, "extra"), "Bloker browser: Nej")
+
+    def test_always_on_dialog_cancel_does_nothing(self):
+        from unittest import mock
+
+        self.phone.blocking = True
+        self.phone.service_on = True
+        self.app.refresh()
+        self.wait_until_idle()
+        with mock.patch.object(self.gui.messagebox, "askyesnocancel", return_value=None):
+            self.click(MESSENGER, "extra")
+        self.assertFalse(any(c[0] in ("setblocking", "enable_blocker") for c in self.phone.calls))
 
     def test_failed_action_refreshes_state_and_keeps_error(self):
         original = self.phone.call

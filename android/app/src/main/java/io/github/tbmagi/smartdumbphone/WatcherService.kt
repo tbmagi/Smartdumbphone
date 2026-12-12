@@ -43,8 +43,7 @@ class WatcherService : Service() {
 
     private val tick = object : Runnable {
         override fun run() {
-            check()
-            if (running && screenOn) handler.postDelayed(this, INTERVAL_MS)
+            if (check() && screenOn) handler.postDelayed(this, INTERVAL_MS)
         }
     }
 
@@ -97,20 +96,22 @@ class WatcherService : Service() {
         super.onDestroy()
     }
 
-    private fun check() {
+    /** One check. False when the watcher is no longer wanted and is stopping. */
+    private fun check(): Boolean {
         val guard = Guard(this)
         if (!guard.watcherWanted()) {
             // Blocking was turned off, or a permission was taken away. reconcile() stops this
             // service, and hides Messenger if blocking is still wanted without the watcher.
             runCatching { guard.reconcile() }
             stopSelf()
-            return
+            return false
         }
         readEvents()
         val rules = guard.blockRules()
         val want = screenOn && Foreground.blockerWanted(BlockRules.guardedPackages(rules), rules)
         Foreground.noteWanted(want, BlockerService.instance != null)
         BlockerSetting.set(this, want)
+        return true
     }
 
     /** Follows which activity is in front, from Android's usage events since the last check. */

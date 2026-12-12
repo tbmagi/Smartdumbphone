@@ -193,22 +193,30 @@ class RulesAndBlockerTest(unittest.TestCase):
         decoded = _json.loads(base64.urlsafe_b64decode(b64))
         self.assertEqual(decoded[0]["package"], "com.facebook.orca")
 
-    def test_enable_blocker_allows_restricted_and_checks_it_stuck(self):
+    def test_enable_blocker_grants_watcher_permissions(self):
         comp = "io.github.tbmagi.smartdumbphone/io.github.tbmagi.smartdumbphone.BlockerService"
-        # appops x2, get (empty), put setting, put accessibility_enabled, get (readback shows comp)
-        adb = FakeAdb(DEVICES_ONE, done(""), done(""), done("null\n"), done(""), done(""), done(comp + "\n"))
+        # appops x2, pm grant WRITE_SECURE_SETTINGS, appops GET_USAGE_STATS, pm grant POST_NOTIFICATIONS
+        adb = FakeAdb(DEVICES_ONE, done(""), done(""), done(""), done(""), done(""))
         phone = Phone("adb", run=adb)
-        self.assertTrue(phone.enable_blocker(comp))
-        self.assertTrue(any("appops" in c and "ACCESS_RESTRICTED_SETTINGS" in c for c in adb.commands))
+        self.assertEqual(phone.enable_blocker(comp), [])
+        joined = [" ".join(c) for c in adb.commands]
+        self.assertTrue(any("ACCESS_RESTRICTED_SETTINGS allow" in c for c in joined))
+        self.assertTrue(any("pm grant io.github.tbmagi.smartdumbphone android.permission.WRITE_SECURE_SETTINGS" in c
+                            for c in joined))
+        self.assertTrue(any("GET_USAGE_STATS allow" in c for c in joined))
+        # With the permissions, the phone switches the service itself: the PC leaves the setting alone.
+        self.assertFalse(any("enabled_accessibility_services" in c for c in joined))
+
+    def test_enable_blocker_falls_back_to_always_on(self):
+        comp = "io.github.tbmagi.smartdumbphone/io.github.tbmagi.smartdumbphone.BlockerService"
+        refused = done("", "Exception occurred while executing 'grant':\njava.lang.SecurityException: nope", 255)
+        # appops x2, refused grant, usage ok, notifications refused, then get/put/put the setting
+        adb = FakeAdb(DEVICES_ONE, done(""), done(""), refused, done(""), refused,
+                      done("null\n"), done(""), done(""))
+        phone = Phone("adb", run=adb)
+        self.assertEqual(phone.enable_blocker(comp), ["permission"])
         put = [c for c in adb.commands if "put" in c and "enabled_accessibility_services" in c]
         self.assertTrue(put and put[0][-1] == comp)
-
-    def test_enable_blocker_reports_when_stripped(self):
-        comp = "io.github.tbmagi.smartdumbphone/io.github.tbmagi.smartdumbphone.BlockerService"
-        # ... but the readback no longer contains it (Android stripped it)
-        adb = FakeAdb(DEVICES_ONE, done(""), done(""), done("null\n"), done(""), done(""), done("null\n"))
-        phone = Phone("adb", run=adb)
-        self.assertFalse(phone.enable_blocker(comp))
 
     def test_disable_blocker_removes_only_ours(self):
         comp = "io.github.tbmagi.smartdumbphone/io.github.tbmagi.smartdumbphone.BlockerService"

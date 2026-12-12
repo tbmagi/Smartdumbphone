@@ -14,9 +14,12 @@ man kun har telefonen i hånden.
   - åbner telefonen igen: de markerede apps kommer frem, og der kan installeres
   - spærrer for APK-filer, nye brugere og gæster, sikker tilstand og nulstilling via
     Indstillinger
-  - blokerer browseren inde i Messenger, så man ikke kan surfe eller se Reels den vej
+  - blokerer browseren inde i Messenger, så man ikke kan surfe eller se Reels den vej.
+    Blokeringen er kun tændt, mens Messenger er åben, så bankapps ikke ser den
 
-  Android husker selv alle indstillingerne, så appen behøver ikke køre i baggrunden.
+  Android husker selv alle indstillingerne. Kun når Messenger-blokeringen er slået til,
+  kører appen i baggrunden og tjekker én gang i sekundet (mens skærmen er tændt), om
+  Messenger er åben.
 - **På pc'en** styrer du det hele fra et lille program med et vindue
   (`desktop\start.cmd`): én knap, der låser og åbner telefonen, og en liste over apps,
   hvor du sætter flueben ved dem, der skal skjules, når telefonen er låst. Det taler med

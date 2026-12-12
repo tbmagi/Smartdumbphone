@@ -217,37 +217,41 @@ class App:
 
         self._run(work, done, None)
 
-    def toggle_blocking(self):
+    def toggle_blocking(self, turn_on=None):
+        """Turns Messenger browser blocking on or off (by default: the opposite of now)."""
         status = self.status
-        turn_on = actions.blocking_turn_on(actions.blocking_state(status))
+        if turn_on is None:
+            turn_on = actions.blocking_turn_on(actions.blocking_state(status))
 
         def work():
+            problems = []
             if turn_on:
-                actions.enable_blocking(self.phone, status)
+                problems = actions.enable_blocking(self.phone, status)
             else:
                 actions.disable_blocking(self.phone, status)
-            # The service binds/unbinds a moment later; wait (up to a few seconds) for it to settle.
+            # The phone starts (or stops) the blocking a moment later; wait a few seconds for it.
+            settled = ("on", "always_on") if turn_on else ("off",)
             result = self._fetch()
             for _ in range(10):
-                connected = result[0].get("blockerConnected")
-                if bool(connected) == turn_on:
+                if actions.blocking_state(result[0]) in settled:
                     break
                 time.sleep(0.5)
                 result = self._fetch()
-            return result
+            return result, problems
 
-        def done(result):
+        def done(answer):
+            result, problems = answer
             status = result[0]
-            if turn_on and not status.get("blockerConnected"):
-                if status.get("blockerInSetting"):
-                    text = "Blokeringen er slået til. Den starter op på telefonen. Tryk Opdater om lidt."
-                else:
-                    text = (
-                        "Telefonen slog blokeringen fra igen med det samme. Det sker, når Android "
-                        "spærrer for den (\"begrænsede indstillinger\").\n"
-                        "Slå \"DumbSmartPhone (Messenger-blokering)\" til én gang i Indstillinger > "
-                        "Tilgængelighed på telefonen (tryk Tillad). Derefter holder pc'en den tændt."
-                    )
+            state = actions.blocking_state(status)
+            if turn_on and problems:
+                text = actions.enable_problems_text(problems)
+            elif turn_on and state == "disabled_on_phone":
+                text = (
+                    "Telefonen slog blokeringen fra igen med det samme. Det sker, når Android "
+                    "spærrer for den (\"begrænsede indstillinger\").\n"
+                    "Slå \"DumbSmartPhone (Messenger-blokering)\" til én gang i Indstillinger > "
+                    "Tilgængelighed på telefonen (tryk Tillad), og klik på 'Bloker browser' igen."
+                )
             else:
                 text = actions.blocking_text(status)
             self._show_state(result, text)
@@ -255,8 +259,8 @@ class App:
         self._run(work, done, "Slår blokering til …" if turn_on else "Slår blokering fra …")
 
     def capture_screen(self):
-        if not self.status.get("blockerConnected"):
-            self._message("Det kræver, at blokeringen i Messenger er slået til og kører. Slå den til i listen først.")
+        if not self.status.get("blockingEnabled"):
+            self._message("Det kræver, at blokeringen i Messenger er slået til. Klik på 'Bloker browser' ved Messenger først.")
             return
 
         def work():
@@ -402,6 +406,19 @@ class App:
             return
         if not self._ready():
             self._message(BUSY if self.busy else "Der er ikke forbindelse til telefon-appen.")
+            return
+        if actions.blocking_state(self.status) == "always_on":
+            # The older, always-on blocking: offer to make it bank-friendly, or to turn it off.
+            answer = messagebox.askyesnocancel(
+                "Messenger-blokering",
+                "Blokeringen kører på den gamle måde: den er altid tændt, så nogle bankapps vil "
+                "ikke starte.\n\n"
+                "Ja: gør den bankvenlig, så den kun er tændt, mens Messenger er åben.\n"
+                "Nej: slå blokeringen fra.",
+            )
+            if answer is None:
+                return
+            self.toggle_blocking(turn_on=answer)
             return
         self.toggle_blocking()
 
