@@ -21,7 +21,7 @@ def friendly(error):
     """The phone's error text, with command-line wording turned into the window's words."""
     text = str(error)
     for old in ("Kør unlock først.", "Åbn for installation først.", "Åbn den først."):
-        text = text.replace(old, "Tryk Åbn telefonen først.")
+        text = text.replace(old, "Tryk på låsen for at åbne telefonen først.")
     return text
 
 
@@ -35,24 +35,35 @@ def is_current_phone_app(status):
 
 
 def mode_title(status):
-    """The big state text at the top of the window."""
+    """The state text next to the lock."""
     if not status.get("deviceOwner"):
         return "Appen styrer ikke telefonen"
-    return "Telefonen er LÅST" if status.get("locked") else "Telefonen er ÅBEN"
+    return "Telefonen er låst" if status.get("locked") else "Telefonen er åben"
+
+
+def mode_word(status):
+    """The short word inside the round lock button."""
+    return "LÅST" if status.get("locked") else "ÅBEN"
 
 
 def mode_detail(status):
-    """One line under the state text that says what the state means."""
+    """A line under the state text that says what the state means."""
     if not status.get("deviceOwner"):
         return "Den er ikke device owner. Skal den sættes op, så følg docs\\opsaetning.md, trin 5-8."
     if status.get("locked"):
-        return "De markerede apps er skjult, og der kan ikke installeres eller opdateres apps."
-    return "De markerede apps er synlige, og du kan installere og opdatere apps. Husk at låse igen."
+        hidden = sum(1 for app in status.get("marked") or [] if app.get("hidden"))
+        if hidden == 0:
+            return "Ingen apps er skjult, men der kan ikke installeres eller opdateres apps."
+        apps = "1 app er" if hidden == 1 else "%d apps er" % hidden
+        return "%s skjult, og der kan ikke installeres eller opdateres apps." % apps
+    return "Alle apps kan ses, og du kan installere og opdatere apps. Husk at låse igen."
 
 
-def lock_button_text(status):
-    """The label of the one big button."""
-    return "Åbn telefonen" if status.get("locked") else "Lås telefonen"
+def lock_action_text(status):
+    """What clicking the round lock button does."""
+    if status.get("locked"):
+        return "Tryk på låsen for at åbne telefonen."
+    return "Tryk på låsen for at låse telefonen."
 
 
 def hint(status):
@@ -62,7 +73,7 @@ def hint(status):
     apps = (status.get("unmarkedBrowsers") or []) + (status.get("unmarkedAdbApps") or [])
     if apps:
         them = "den" if len(apps) == 1 else "dem"
-        lines.append("Tip: %s kan bruges til at komme uden om låsen. Sæt flueben ved %s i listen."
+        lines.append("%s kan bruges til at komme uden om låsen. Slå kontakten til ved %s i listen."
                      % (_names(apps), them))
     if blocking_state(status) == "on" and status.get("blockerFailed"):
         lines.append(BLOCKER_FAILED)
@@ -73,8 +84,9 @@ def app_rows(apps, status, search=""):
     """The rows for the app list, sorted by name.
 
     Each row is a dict with: package, name, marked (True/False, or None when the app cannot
-    be hidden), note, risky (an unmarked browser or adb app) and extra (Messenger only).
-    Only apps with an icon, browsers and marked apps are listed.
+    be hidden), note, risky (an unmarked browser or adb app) and extra (Messenger's blocking
+    switch, see messenger_extra; None for other apps). Only apps with an icon, browsers and
+    marked apps are listed.
     """
     locked = bool(status.get("locked"))
     adb_packages = {app["package"] for app in (status.get("unmarkedAdbApps") or [])}
@@ -91,32 +103,48 @@ def app_rows(apps, status, search=""):
             continue
         protected = bool(app.get("protected"))
         hidden = bool(app.get("hidden"))
+        risky = not marked and not protected and (bool(app.get("browser")) or package in adb_packages)
         notes = []
         if not app.get("installed", True):
-            notes.append("Fjernet fra telefonen")
+            notes.append("fjernet fra telefonen")
         elif protected:
-            notes.append("Kan ikke skjules")
+            notes.append("kan ikke skjules")
         elif hidden and not (locked and marked):
             if package in guarded:
-                notes.append("Skjult, fordi Messenger-blokeringen er slået fra på telefonen")
+                notes.append("skjult, fordi Messenger-blokeringen er slået fra på telefonen")
             else:
-                notes.append("Skjult")
+                notes.append("skjult")
         elif locked and marked and not hidden:
-            notes.append("Ikke skjult endnu")
+            notes.append("ikke skjult endnu")
         if app.get("browser"):
-            notes.append("Browser")
+            notes.append("browser")
         if package in adb_packages:
-            notes.append("Kan styre telefonen")
+            notes.append("kan styre telefonen")
+        if risky:
+            notes.append("kan bruges uden om låsen")
+        note = " · ".join(notes)
         rows.append({
             "package": package,
             "name": name,
             "marked": None if protected else marked,
-            "note": ", ".join(notes),
-            "risky": not marked and not protected and (bool(app.get("browser")) or package in adb_packages),
-            "extra": messenger_extra(status) if package == MESSENGER else "",
+            "note": note[:1].upper() + note[1:],
+            "risky": risky,
+            "extra": messenger_extra(status) if package == MESSENGER else None,
         })
     rows.sort(key=lambda row: (row["name"].lower(), row["package"]))
     return rows
+
+
+def group_rows(rows):
+    """Splits the rows into the two groups of the list: (hidden when locked, always visible).
+
+    The always-visible group starts with the risky apps and ends with the apps that cannot be
+    hidden; otherwise the rows keep their order.
+    """
+    marked = [row for row in rows if row["marked"]]
+    others = [row for row in rows if not row["marked"]]
+    others.sort(key=lambda row: 0 if row["risky"] else (2 if row["marked"] is None else 1))
+    return marked, others
 
 
 # ----- Messenger: closing its built-in browser -----
@@ -178,19 +206,23 @@ def blocking_turn_on(state):
 
 
 def messenger_extra(status):
-    """The short text in Messenger's 'Ekstra' column; clicking it toggles the blocking."""
+    """Messenger's 'Bloker browser' button in the list; clicking it toggles the blocking.
+
+    A dict with text (the button), tone ('on', 'off' or 'warn': something needs a look) and
+    note (a few words under the button, or '').
+    """
     state = blocking_state(status)
-    if state == "on":
-        return "Bloker browser: Ja (virkede ikke sidst)" if status.get("blockerFailed") else "Bloker browser: Ja"
-    if state == "starting":
-        return "Bloker browser: Ja (starter …)"
-    if state == "always_on":
-        return "Bloker browser: Ja (klik for at opdatere)"
-    if state == "norules":
-        return "Bloker browser: Ja (ingen regler)"
-    if state == "disabled_on_phone":
-        return "Bloker browser: Ja (slået fra på telefonen)"
-    return "Bloker browser: Nej"
+    if state == "off":
+        return {"text": "Bloker browser: Nej", "tone": "off", "note": ""}
+    note = {
+        "starting": "Starter …",
+        "always_on": "Gammel måde. Klik for at opdatere.",
+        "norules": "Ingen regler",
+        "disabled_on_phone": "Slået fra på telefonen",
+    }.get(state, "")
+    if state == "on" and status.get("blockerFailed"):
+        note = "Virkede ikke sidst"
+    return {"text": "Bloker browser: Ja", "tone": "warn" if note else "on", "note": note}
 
 
 def blocking_text(status):
@@ -202,7 +234,7 @@ def blocking_text(status):
         return ("Browseren i Messenger blokeres. Blokeringen er kun tændt, mens Messenger er åben, "
                 "så bankapps ikke ser den. Prøv at åbne et link i Messenger: det skal lukke med det samme.")
     if state == "starting":
-        return "Messenger-blokeringen starter op på telefonen. Tryk Opdater om lidt."
+        return "Messenger-blokeringen starter op på telefonen. Klik på Opdater-pilen øverst om lidt."
     if state == "always_on":
         return ("Browseren i Messenger blokeres på den gamle måde, hvor blokeringen altid er tændt, "
                 "så nogle bankapps ikke vil starte. Klik på 'Bloker browser' ved Messenger for at "

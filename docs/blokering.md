@@ -30,8 +30,8 @@ andre apps have noget lignende senere, laver vi det sammen.
 ## Slå blokering til
 
 1. Åbn pc-programmet (`desktop\start.cmd`), og forbind telefonen.
-2. Find **Messenger** i listen. I kolonnen **Ekstra** står *Bloker browser: Nej*. Klik
-   på teksten.
+2. Find **Messenger** i listen. Under navnet er der en knap: *Bloker browser: Nej*.
+   Klik på den.
 
 Pc'en giver nu telefon-appen to tilladelser: lov til selv at tænde og slukke tjenesten
 og adgang til at se, hvilken app der er åben. Derefter står der *Bloker browser: Ja*.
@@ -42,8 +42,9 @@ permission monitoring*) under *Indstillinger > Systemindstillinger >
 Udviklerindstillinger* og klikke på *Bloker browser* igen. Indtil da er blokeringen
 altid tændt (den gamle måde), og nogle bankapps vil ikke starte.
 
-**Har du brugt blokeringen før denne opdatering**, står der *Bloker browser: Ja (klik for
-at opdatere)*. Klik på teksten, og vælg **Ja** for at gøre den bankvenlig.
+**Har du brugt blokeringen før denne opdatering**, står der med orange *Gammel måde. Klik
+for at opdatere.* under knappen. Klik på knappen, og vælg **Ja** for at gøre den
+bankvenlig.
 
 Prøv så:
 
@@ -59,8 +60,8 @@ præcis regel. Det kræver et billede af skærmen:
 
 1. Slå blokering til (så tjenesten kører).
 2. Åbn en Reel inde i Messenger.
-3. Gå tilbage til pc-programmet, og vælg *Avanceret > Gem Messengers skærm (til nye
-   blokeringsregler)* i menuen.
+3. Gå tilbage til pc-programmet, klik på de tre prikker øverst til højre, og vælg *Gem
+   Messengers skærm (til nye blokeringsregler)*.
 4. Programmet gemmer en fil (`desktop\data\skaerm-dump.txt`). Send den til mig, så laver
    jeg en regel, som pc'en kan sende til telefonen.
 
@@ -73,13 +74,13 @@ notifikationen forsvinder, og Messenger er ikke længere skjult af blokeringen.
 
 ## Hvis Messenger pludselig er skjult
 
-Står der *Bloker browser: Ja (slået fra på telefonen)* ud for Messenger, er blokeringen
-eller en af dens tilladelser blevet slået fra på telefonen. Messenger er skjult, indtil den
-slås til igen. Klik på teksten for at slå den til igen.
+Står der *Slået fra på telefonen* under knappen ved Messenger, er blokeringen eller en af
+dens tilladelser blevet slået fra på telefonen. Messenger er skjult, indtil den slås til
+igen. Klik på knappen for at slå den til igen.
 
 ## Hvis blokeringen ikke tænder
 
-Står der *Bloker browser: Ja (virkede ikke sidst)*, kunne tjenesten ikke tændes, sidst
+Står der *Virkede ikke sidst* under knappen ved Messenger, kunne tjenesten ikke tændes, sidst
 Messenger var åben. Det sker typisk, hvis telefonen har lukket appen for at spare strøm:
 
 1. Hold fingeren på DumbSmartPhone-ikonet på telefonen, og vælg *Appinfo* (eller find

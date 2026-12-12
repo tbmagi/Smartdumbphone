@@ -141,98 +141,165 @@ class GuiTest(unittest.TestCase):
             time.sleep(0.02)
         self.fail("the window stayed busy")
 
-    def checked(self, package):
-        return self.app.tree.item(package, "image") == (str(self.app.box_images[True]),)
+    def marked(self, package):
+        return self.app.app_list.row(package)["marked"]
 
-    def click(self, package, column):
-        """Clicks the middle of a cell in the list, like a user would."""
+    def click(self, package, part):
+        """Clicks the middle of part of an app's row ('toggle', 'extra' or 'name'), like a user would."""
+        app_list = self.app.app_list
         self.root.update()
-        x, y, width, height = self.app.tree.bbox(package, column)
-        self.app.tree.event_generate("<Button-1>", x=x + width // 2, y=y + height // 2)
+        app_list.see(package)
+        self.root.update()
+        x0, y0, x1, y1 = app_list.bbox(package, part)
+        app_list.canvas.event_generate("<Button-1>", x=int((x0 + x1) / 2), y=int((y0 + y1) / 2))
+        self.wait_until_idle()
+
+    def click_lock(self):
+        self.root.update()
+        size = int(self.app.lock_button.cget("width"))
+        self.app.lock_button.event_generate("<Button-1>", x=size // 2, y=size // 2)
         self.wait_until_idle()
 
     def test_shows_status_list_and_hint(self):
         self.assertIn("Android 14", self.app.connection_var.get())
-        self.assertEqual(self.app.mode_var.get(), "Telefonen er ÅBEN")
-        self.assertEqual(self.app.lock_button.cget("text"), "Lås telefonen")
-        self.assertEqual(set(self.app.tree.get_children()),
-                         {"com.android.chrome", "org.mozilla.firefox", "com.android.vending", MESSENGER,
-                          "com.android.settings"})
-        self.assertTrue(self.checked("com.android.chrome"))
-        self.assertFalse(self.checked("org.mozilla.firefox"))
-        self.assertEqual(self.app.tree.item("com.android.settings", "image"), "")
+        self.assertEqual(self.app.mode_var.get(), "Telefonen er åben")
+        self.assertEqual((self.app.lock_button.kind, self.app.lock_button.word), ("open", "ÅBEN"))
+        self.assertTrue(self.app.lock_button.enabled)
+        self.assertIn("låse telefonen", self.app.action_var.get())
+        self.assertTrue(self.marked("com.android.chrome"))
+        self.assertFalse(self.marked("org.mozilla.firefox"))
+        self.assertIsNone(self.marked("com.android.settings"))
         self.assertIn("Firefox", self.app.hint_var.get())
-        self.assertTrue(self.app.hint_label.winfo_ismapped())
+        self.assertTrue(self.app.hint_card.winfo_ismapped())
 
-    def test_one_button_locks_and_opens(self):
-        self.app.toggle_lock()
-        self.wait_until_idle()
+    def test_groups_marked_apps_first(self):
+        # Hidden when locked first; then the always-visible apps, risky ones first and the
+        # apps that cannot be hidden last.
+        self.assertEqual(self.app.app_list.packages(),
+                         ["com.android.chrome", "com.android.vending", "org.mozilla.firefox", MESSENGER,
+                          "com.android.settings"])
+
+    def test_protected_app_has_no_switch(self):
+        self.root.update()
+        self.assertIsNone(self.app.app_list.bbox("com.android.settings", "toggle"))
+        self.assertIsNotNone(self.app.app_list.bbox("org.mozilla.firefox", "toggle"))
+        self.app._toggle_marks(["com.android.settings"])
+        self.assertIn("kan ikke skjules", self.app.message_var.get())
+        self.assertFalse(any(c[0] in ("mark", "unmark") for c in self.phone.calls))
+
+    def test_lock_button_locks_and_opens(self):
+        self.click_lock()
         self.assertIn(("lock", None), self.phone.calls)
-        self.assertEqual(self.app.mode_var.get(), "Telefonen er LÅST")
-        self.assertEqual(self.app.lock_button.cget("text"), "Åbn telefonen")
-        self.app.toggle_lock()
-        self.wait_until_idle()
+        self.assertEqual(self.app.mode_var.get(), "Telefonen er låst")
+        self.assertEqual((self.app.lock_button.kind, self.app.lock_button.word), ("locked", "LÅST"))
+        self.assertIn("2 apps er skjult", self.app.detail_var.get())
+        self.click_lock()
         self.assertIn(("unlock", None), self.phone.calls)
-        self.assertEqual(self.app.mode_var.get(), "Telefonen er ÅBEN")
+        self.assertEqual(self.app.mode_var.get(), "Telefonen er åben")
 
-    def test_click_checkbox_marks_app(self):
-        self.click("org.mozilla.firefox", "#0")
+    def test_lock_button_does_nothing_while_busy(self):
+        self.app.busy = True
+        self.app._lock_clicked()
+        self.app.busy = False
+        self.assertNotIn(("lock", None), self.phone.calls)
+        self.assertIn("Vent", self.app.message_var.get())
+
+    def test_click_switch_marks_app(self):
+        self.click("org.mozilla.firefox", "toggle")
         self.assertIn(("mark", "org.mozilla.firefox"), self.phone.calls)
-        self.assertTrue(self.checked("org.mozilla.firefox"))
+        self.assertTrue(self.marked("org.mozilla.firefox"))
         self.assertEqual(self.app.hint_var.get(), "")
-        self.assertFalse(self.app.hint_label.winfo_ismapped())
+        self.assertFalse(self.app.hint_card.winfo_ismapped())
+        self.assertEqual(self.app.app_list.packages()[:3],
+                         ["com.android.chrome", "org.mozilla.firefox", "com.android.vending"])
         # Only the status is read again after a mark, not the whole list.
         self.assertEqual(self.phone.calls[-1], ("status", None))
 
-    def test_click_checkbox_unmarks_app(self):
-        self.click("com.android.chrome", "#0")
+    def test_click_switch_unmarks_app(self):
+        self.click("com.android.chrome", "toggle")
         self.assertIn(("unmark", "com.android.chrome"), self.phone.calls)
-        self.assertFalse(self.checked("com.android.chrome"))
+        self.assertFalse(self.marked("com.android.chrome"))
+
+    def test_switch_moves_before_the_phone_answers(self):
+        self.app._toggle_marks(["org.mozilla.firefox"])
+        self.assertTrue(self.app.busy)
+        self.assertTrue(self.marked("org.mozilla.firefox"))
+        self.wait_until_idle()
+        self.assertEqual(self.app.pending, {})
+        self.assertTrue(self.marked("org.mozilla.firefox"))
+
+    def test_refused_mark_shows_the_real_state(self):
+        from smartdumbphone.phone import PhoneError
+
+        original = self.phone.call
+
+        def refuse(method, arg=None):
+            if method == "mark":
+                raise PhoneError("Afvist.")
+            return original(method, arg)
+
+        self.phone.call = refuse
+        self.click("org.mozilla.firefox", "toggle")
+        self.assertFalse(self.marked("org.mozilla.firefox"))
+        self.assertIn("Afvist.", self.app.message_var.get())
 
     def test_marking_while_locked_hides_at_once(self):
         self.app.toggle_lock()
         self.wait_until_idle()
-        self.click("org.mozilla.firefox", "#0")
-        self.assertTrue(self.checked("org.mozilla.firefox"))
+        self.click("org.mozilla.firefox", "toggle")
+        self.assertTrue(self.marked("org.mozilla.firefox"))
         self.assertIn("med det samme", self.app.message_var.get())
 
-    def test_space_marks_selected_apps(self):
-        self.app.tree.selection_set(["org.mozilla.firefox", MESSENGER])
-        self.app.tree.focus_set()
-        self.app._on_space(None)
+    def test_space_marks_the_keyboard_row(self):
+        app_list = self.app.app_list
+        app_list._move(1)
+        app_list._move(1)
+        app_list._move(1)
+        self.assertEqual(app_list.focus, "org.mozilla.firefox")
+        app_list._space(None)
         self.wait_until_idle()
         self.assertIn(("mark", "org.mozilla.firefox"), self.phone.calls)
-        self.assertIn(("mark", MESSENGER), self.phone.calls)
-
-    def test_protected_app_has_no_checkbox_to_click(self):
-        self.click("com.android.settings", "#0")
-        self.assertFalse(any(c[0] in ("mark", "unmark") for c in self.phone.calls))
 
     def test_clicking_name_does_not_toggle(self):
         self.click("org.mozilla.firefox", "name")
         self.assertNotIn(("mark", "org.mozilla.firefox"), self.phone.calls)
 
+    def test_search(self):
+        self.app.search_var.set("fire")
+        self.assertEqual(self.app.app_list.packages(), ["org.mozilla.firefox"])
+        self.assertFalse(self.app.search_hint.winfo_ismapped())
+        self.app.search_var.set("zzz")
+        self.assertEqual(self.app.app_list.packages(), [])
+        self.assertIn("søgningen", self.app.app_list.empty_text)
+        self.app.search_var.set("")
+        self.root.update()
+        self.assertEqual(len(self.app.app_list.packages()), 5)
+        self.assertTrue(self.app.search_hint.winfo_ismapped())
+
     def test_only_messenger_has_extra(self):
-        extras = {p: self.app.tree.set(p, "extra") for p in self.app.tree.get_children()}
-        self.assertEqual(extras[MESSENGER], "Bloker browser: Nej")
-        self.assertEqual([p for p, text in extras.items() if text], [MESSENGER])
+        rows = {p: self.app.app_list.row(p) for p in self.app.app_list.packages()}
+        self.assertEqual(rows[MESSENGER]["extra"]["text"], "Bloker browser: Nej")
+        self.assertEqual([p for p, row in rows.items() if row["extra"]], [MESSENGER])
 
     def test_click_messenger_extra_turns_blocking_on_and_off(self):
         self.click(MESSENGER, "extra")
         self.assertIn(("setblocking", "on"), self.phone.calls)
         self.assertTrue(any(c[0] == "enable_blocker" for c in self.phone.calls))
-        self.assertEqual(self.app.tree.set(MESSENGER, "extra"), "Bloker browser: Ja")
+        self.assertEqual(self.app.app_list.row(MESSENGER)["extra"],
+                         {"text": "Bloker browser: Ja", "tone": "on", "note": ""})
         self.assertIn("kun tændt, mens Messenger er åben", self.app.message_var.get())
         self.click(MESSENGER, "extra")
         self.assertIn(("setblocking", "off"), self.phone.calls)
         self.assertTrue(any(c[0] == "disable_blocker" for c in self.phone.calls))
-        self.assertEqual(self.app.tree.set(MESSENGER, "extra"), "Bloker browser: Nej")
+        self.assertEqual(self.app.app_list.row(MESSENGER)["extra"]["text"], "Bloker browser: Nej")
 
     def test_refused_permission_explains_and_keeps_blocking_on(self):
         self.phone.refuse_grant = True
         self.click(MESSENGER, "extra")
         self.assertIn("tilladelsesovervågning", self.app.message_var.get())
-        self.assertEqual(self.app.tree.set(MESSENGER, "extra"), "Bloker browser: Ja (klik for at opdatere)")
+        extra = self.app.app_list.row(MESSENGER)["extra"]
+        self.assertEqual((extra["text"], extra["tone"]), ("Bloker browser: Ja", "warn"))
+        self.assertIn("opdatere", extra["note"])
 
     def test_always_on_blocking_offers_upgrade(self):
         from unittest import mock
@@ -242,11 +309,11 @@ class GuiTest(unittest.TestCase):
         self.phone.service_on = True
         self.app.refresh()
         self.wait_until_idle()
-        self.assertEqual(self.app.tree.set(MESSENGER, "extra"), "Bloker browser: Ja (klik for at opdatere)")
+        self.assertIn("opdatere", self.app.app_list.row(MESSENGER)["extra"]["note"])
         with mock.patch.object(self.gui.messagebox, "askyesnocancel", return_value=True):
             self.click(MESSENGER, "extra")
         self.assertTrue(self.phone.granted)
-        self.assertEqual(self.app.tree.set(MESSENGER, "extra"), "Bloker browser: Ja")
+        self.assertEqual(self.app.app_list.row(MESSENGER)["extra"]["tone"], "on")
 
     def test_always_on_blocking_can_be_turned_off(self):
         from unittest import mock
@@ -258,7 +325,7 @@ class GuiTest(unittest.TestCase):
         with mock.patch.object(self.gui.messagebox, "askyesnocancel", return_value=False):
             self.click(MESSENGER, "extra")
         self.assertIn(("setblocking", "off"), self.phone.calls)
-        self.assertEqual(self.app.tree.set(MESSENGER, "extra"), "Bloker browser: Nej")
+        self.assertEqual(self.app.app_list.row(MESSENGER)["extra"]["text"], "Bloker browser: Nej")
 
     def test_always_on_dialog_cancel_does_nothing(self):
         from unittest import mock
@@ -285,7 +352,40 @@ class GuiTest(unittest.TestCase):
         self.wait_until_idle()
         self.wait_until_idle()
         self.assertEqual(self.app.message_var.get(), "Telefonen svarede ikke i tide.")
-        self.assertEqual(self.app.mode_var.get(), "Telefonen er ÅBEN")
+        self.assertEqual(self.app.mode_var.get(), "Telefonen er åben")
+
+    def test_no_connection_is_shown_and_retried(self):
+        from smartdumbphone.phone import PhoneError
+
+        def connect():
+            raise PhoneError("Ingen telefon fundet.")
+
+        self.phone.connect = connect
+        self.app.refresh()
+        self.wait_until_idle()
+        self.assertEqual(self.app.mode_var.get(), "Ingen forbindelse")
+        self.assertEqual(self.app.lock_button.kind, "none")
+        self.assertFalse(self.app.lock_button.enabled)
+        self.assertEqual(self.app.app_list.packages(), [])
+        self.assertIn("forbundet", self.app.app_list.empty_text)
+        self.assertIsNotNone(self.app._retry_job)
+        self.app._lock_clicked()
+        self.assertEqual(self.app.message_var.get(), self.gui.NO_CONNECTION)
+
+    def test_mouse_wheel_scrolls_the_list(self):
+        self.root.geometry("430x480")
+        self.root.update()
+        canvas = self.app.app_list.canvas
+
+        class Wheel:
+            x_root = canvas.winfo_rootx() + 20
+            y_root = canvas.winfo_rooty() + 10
+            num = "??"
+            delta = -120
+
+        self.assertEqual(canvas.yview()[0], 0.0)
+        self.app._on_wheel(Wheel)
+        self.assertGreater(canvas.yview()[0], 0.0)
 
     def test_old_phone_app_is_reported(self):
         self.phone.old_app = True
@@ -293,8 +393,8 @@ class GuiTest(unittest.TestCase):
         self.wait_until_idle()
         self.assertEqual(self.app.mode_var.get(), "Telefon-appen skal opdateres")
         self.assertIn("for gammel", self.app.message_var.get())
-        self.assertEqual(self.app.tree.get_children(), ())
-        self.assertIn("disabled", self.app.lock_button.state())
+        self.assertEqual(self.app.app_list.packages(), [])
+        self.assertFalse(self.app.lock_button.enabled)
 
     def test_close_while_open_offers_to_lock(self):
         from unittest import mock
@@ -338,6 +438,7 @@ class GuiTest(unittest.TestCase):
         self.assertIn(("release", "JA"), self.phone.calls)
         self.assertIn(("uninstall", None), self.phone.calls)
         self.assertEqual(self.app.mode_var.get(), "Appen er fjernet fra telefonen")
+        self.assertEqual(self.app.lock_button.kind, "none")
         self.assertIn("afinstalleret", self.app.message_var.get())
 
     def test_release_refused_when_not_connected(self):

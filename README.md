@@ -21,16 +21,16 @@ man kun har telefonen i hånden.
   kører appen i baggrunden og tjekker én gang i sekundet (mens skærmen er tændt), om
   Messenger er åben.
 - **På pc'en** styrer du det hele fra et lille program med et vindue
-  (`desktop\start.cmd`): én knap, der låser og åbner telefonen, og en liste over apps,
-  hvor du sætter flueben ved dem, der skal skjules, når telefonen er låst. Det taler med
-  telefonen via adb over USB-kablet.
+  (`desktop\start.cmd`), der ligner en app: en rund lås, der låser og åbner telefonen,
+  og en liste over apps, hvor du slår kontakten til ved dem, der skal skjules, når
+  telefonen er låst. Det taler med telefonen via adb over USB-kablet.
 
 ## Status
 
 | Trin | Indhold | Status |
 |---|---|---|
 | 1 | Telefon-app + opsætningsguide | Klar til test: følg [docs/opsaetning.md](docs/opsaetning.md) |
-| 2 | Pc-program med én lås/åbn-knap og flueben ved de apps, der skal skjules | Klar til test: følg [docs/pc-program.md](docs/pc-program.md) |
+| 2 | Pc-program med en rund lås/åbn-knap og en kontakt ved de apps, der skal skjules | Klar til test: følg [docs/pc-program.md](docs/pc-program.md) |
 | 5 | Blokering af browseren og Reels i Messenger | Klar til test: følg [docs/blokering.md](docs/blokering.md) |
 
 ## Mapper

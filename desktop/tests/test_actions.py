@@ -100,12 +100,14 @@ class BlockingTest(unittest.TestCase):
 
     def test_extra_texts(self):
         on = {"blockingEnabled": True, "ruleCount": 2, "watcherReady": True, "watcherRunning": True}
-        self.assertEqual(actions.messenger_extra(on), "Bloker browser: Ja")
-        self.assertIn("virkede ikke", actions.messenger_extra(dict(on, blockerFailed=True)))
+        self.assertEqual(actions.messenger_extra(on), {"text": "Bloker browser: Ja", "tone": "on", "note": ""})
+        failed = actions.messenger_extra(dict(on, blockerFailed=True))
+        self.assertEqual((failed["tone"], failed["note"]), ("warn", "Virkede ikke sidst"))
+        self.assertEqual(actions.messenger_extra({}), {"text": "Bloker browser: Nej", "tone": "off", "note": ""})
         self.assertIn("Batteri", actions.hint(dict(on, blockerFailed=True)))
         self.assertEqual(actions.hint(on), "")
         always = {"blockingEnabled": True, "ruleCount": 2, "blockerConnected": True}
-        self.assertIn("opdatere", actions.messenger_extra(always))
+        self.assertIn("opdatere", actions.messenger_extra(always)["note"])
         self.assertIn("bankvenlig", actions.blocking_text(always))
 
     def test_problem_texts(self):
@@ -157,17 +159,23 @@ class TextTest(unittest.TestCase):
         text = actions.hint(STATUS)
         self.assertIn("Firefox", text)
         self.assertIn("Shizuku", text)
+        self.assertIn("Slå kontakten til ved dem", text)
         self.assertEqual(actions.hint({"unmarkedBrowsers": [], "unmarkedAdbApps": []}), "")
         self.assertEqual(actions.hint({}), "")
 
     def test_mode_texts(self):
-        self.assertEqual(actions.mode_title(STATUS), "Telefonen er LÅST")
-        self.assertEqual(actions.lock_button_text(STATUS), "Åbn telefonen")
-        self.assertIn("skjult", actions.mode_detail(STATUS))
+        self.assertEqual(actions.mode_title(STATUS), "Telefonen er låst")
+        self.assertEqual(actions.mode_word(STATUS), "LÅST")
+        self.assertEqual(actions.lock_action_text(STATUS), "Tryk på låsen for at åbne telefonen.")
+        self.assertTrue(actions.mode_detail(STATUS).startswith("1 app er skjult"))
+        two = dict(STATUS, marked=STATUS["marked"] * 2)
+        self.assertTrue(actions.mode_detail(two).startswith("2 apps er skjult"))
+        self.assertTrue(actions.mode_detail(dict(STATUS, marked=[])).startswith("Ingen apps er skjult"))
         opened = dict(STATUS, locked=False)
-        self.assertEqual(actions.mode_title(opened), "Telefonen er ÅBEN")
-        self.assertEqual(actions.lock_button_text(opened), "Lås telefonen")
-        self.assertIn("synlige", actions.mode_detail(opened))
+        self.assertEqual(actions.mode_title(opened), "Telefonen er åben")
+        self.assertEqual(actions.mode_word(opened), "ÅBEN")
+        self.assertEqual(actions.lock_action_text(opened), "Tryk på låsen for at låse telefonen.")
+        self.assertIn("kan ses", actions.mode_detail(opened))
         self.assertTrue(actions.mode_title({"deviceOwner": False}).startswith("Appen styrer ikke"))
 
     def test_old_phone_app_is_detected(self):
@@ -177,7 +185,7 @@ class TextTest(unittest.TestCase):
 
     def test_friendly_error_uses_button_name(self):
         error = PhoneError("x er fjernet. Er telefonen låst? Åbn den først.")
-        self.assertTrue(actions.friendly(error).endswith("Tryk Åbn telefonen først."))
+        self.assertTrue(actions.friendly(error).endswith("Tryk på låsen for at åbne telefonen først."))
 
 
 class AppRowsTest(unittest.TestCase):
@@ -200,7 +208,8 @@ class AppRowsTest(unittest.TestCase):
         rows = self.rows()
         self.assertTrue(rows["org.mozilla.firefox"]["risky"])
         self.assertTrue(rows["moe.shizuku.privileged.api"]["risky"])
-        self.assertIn("Kan styre telefonen", rows["moe.shizuku.privileged.api"]["note"])
+        self.assertEqual(rows["moe.shizuku.privileged.api"]["note"], "Kan styre telefonen · kan bruges uden om låsen")
+        self.assertEqual(rows["org.mozilla.firefox"]["note"], "Browser · kan bruges uden om låsen")
         self.assertFalse(rows["com.android.chrome"]["risky"])
         self.assertFalse(rows["com.facebook.orca"]["risky"])
 
@@ -225,10 +234,17 @@ class AppRowsTest(unittest.TestCase):
 
     def test_only_messenger_has_extra(self):
         rows = self.rows()
-        self.assertEqual(rows["com.facebook.orca"]["extra"], "Bloker browser: Nej")
+        self.assertEqual(rows["com.facebook.orca"]["extra"]["text"], "Bloker browser: Nej")
         self.assertEqual([p for p, r in rows.items() if r["extra"]], ["com.facebook.orca"])
         on = self.rows(dict(STATUS, blockingEnabled=True, ruleCount=2, watcherReady=True, watcherRunning=True))
-        self.assertEqual(on["com.facebook.orca"]["extra"], "Bloker browser: Ja")
+        self.assertEqual(on["com.facebook.orca"]["extra"]["text"], "Bloker browser: Ja")
+
+    def test_groups(self):
+        marked, others = actions.group_rows(actions.app_rows(APPS, STATUS))
+        self.assertEqual([row["name"] for row in marked], ["Chrome"])
+        # Risky apps first, apps that cannot be hidden last, otherwise by name.
+        self.assertEqual([row["name"] for row in others],
+                         ["Firefox", "Shizuku", "Google Play Butik", "Messenger", "Indstillinger"])
 
     def test_search_matches_name_or_package(self):
         self.assertEqual(list(self.rows(search="fire")), ["org.mozilla.firefox"])
