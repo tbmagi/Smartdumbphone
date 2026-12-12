@@ -1,5 +1,5 @@
 @echo off
-rem Starts the Smartdumbphone PC program. Needs Python 3 (see docs\pc-program.md, step 1).
+rem Starts the DumbSmartPhone PC program. Needs Python 3 (see docs\pc-program.md, step 1).
 cd /d "%~dp0"
 where py >nul 2>nul
 if not errorlevel 1 (

@@ -40,12 +40,17 @@ class Guard(context: Context) {
     val isDeviceOwner: Boolean
         get() = dpm.isDeviceOwnerApp(ctx.packageName)
 
-    /** The apps the PC has asked us to keep hidden. */
-    private var wantedHidden: Set<String>
+    /**
+     * The apps the PC has marked: hidden while the phone is locked, shown while it is open.
+     * Stored under the old "hidden" key, so apps hidden by earlier versions become marked.
+     */
+    private var marked: Set<String>
         get() = prefs.getStringSet(KEY_HIDDEN, null)?.toSet() ?: emptySet()
         set(value) {
             prefs.edit().putStringSet(KEY_HIDDEN, value).commit()
         }
+
+    private fun isLocked(): Boolean = dpm.getUserRestrictions(admin).getBoolean(INSTALL_LOCK)
 
     /** The screen-blocking rules, defaulting to the shipped set until the PC changes them. */
     fun blockRules(): List<BlockRule> {
@@ -95,19 +100,19 @@ class Guard(context: Context) {
             val restrictions = dpm.getUserRestrictions(admin)
             json.put("locked", restrictions.getBoolean(INSTALL_LOCK))
                 .put("protected", PROTECTION.all { restrictions.getBoolean(it) })
-            val hidden = JSONArray()
-            for (pkg in wantedHidden.sorted()) {
-                hidden.put(
+            val markedJson = JSONArray()
+            for (pkg in marked.sorted()) {
+                markedJson.put(
                     JSONObject()
                         .put("package", pkg)
                         .put("label", label(pkg))
                         .put("hidden", isHidden(pkg))
                 )
             }
-            json.put("hidden", hidden)
-            // Apps that should probably be hidden too, so the lock cannot be worked around.
-            json.put("visibleBrowsers", visibleApps(browserPackages()))
-            json.put("adbApps", visibleApps(ADB_APPS))
+            json.put("marked", markedJson)
+            // Apps that would stay visible while locked and could be used to get around the lock.
+            json.put("unmarkedBrowsers", unmarkedApps(browserPackages()))
+            json.put("unmarkedAdbApps", unmarkedApps(ADB_APPS))
             // In-app browser / Reels blocking.
             val guarded = guardedPackages()
             json.put("blockingEnabled", blockingEnabled)
@@ -169,6 +174,7 @@ class Guard(context: Context) {
     fun list(): JSONObject {
         notOwner()?.let { return it }
         val lookups = lookups()
+        val markedNow = marked
         val apps = JSONArray()
         for (info in installedApps().sortedBy { it.packageName }) {
             val pkg = info.packageName
@@ -179,6 +185,7 @@ class Guard(context: Context) {
                     .put("installed", info.isInstalledForUser())
                     .put("system", (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0)
                     .put("hidden", isHidden(pkg))
+                    .put("marked", pkg in markedNow)
                     .put("launchable", pkg in lookups.launchable)
                     .put("browser", pkg in lookups.browsers)
                     .put("protected", refuseReason(info, lookups) != null)
@@ -187,55 +194,62 @@ class Guard(context: Context) {
         return ok().put("apps", apps)
     }
 
-    fun hide(pkg: String?): JSONObject {
+    /** Marks an app: it is hidden while the phone is locked (straight away if it is locked now). */
+    fun mark(pkg: String?): JSONObject {
         notOwner()?.let { return it }
-        if (pkg.isNullOrBlank()) return fail("Skriv appens pakkenavn, fx: hide com.android.chrome")
+        if (pkg.isNullOrBlank()) return fail("Skriv appens pakkenavn, fx: mark com.android.chrome")
         val info = appInfo(pkg) ?: return fail("Der er ingen app med pakkenavnet $pkg på telefonen.")
         refuseReason(info, lookups())?.let { return fail(it) }
         // An app removed earlier with "pm uninstall --user 0" is brought back first,
-        // so it ends up hidden and protected like every other hidden app.
+        // so it is hidden and shown like every other marked app.
         if (!info.isInstalledForUser() && !dpm.installExistingPackage(admin, pkg)) {
-            return fail("$pkg er fjernet fra telefonen og kunne ikke hentes frem for at blive skjult. Er telefonen låst? Åbn for installation først.")
+            return fail("$pkg er fjernet fra telefonen og kunne ikke hentes frem. Er telefonen låst? Åbn den først.")
         }
-        wantedHidden = wantedHidden + pkg
-        applyHidden(pkg)
-        if (!isHidden(pkg)) {
-            wantedHidden = wantedHidden - pkg
-            // Android 14 remembers the request even when it is refused; store "not hidden" instead.
-            dpm.setApplicationHidden(admin, pkg, false)
-            dpm.setUninstallBlocked(admin, pkg, false)
-            return fail("Android ville ikke skjule $pkg.")
+        marked = marked + pkg
+        if (isLocked()) {
+            applyHidden(pkg)
+            if (!isHidden(pkg)) {
+                marked = marked - pkg
+                // Android 14 remembers the request even when it is refused; store "not hidden" instead.
+                dpm.setApplicationHidden(admin, pkg, false)
+                dpm.setUninstallBlocked(admin, pkg, false)
+                return fail("Android ville ikke skjule $pkg.")
+            }
         }
-        return ok().put("package", pkg).put("hidden", true)
+        return ok().put("package", pkg).put("marked", true).put("hidden", isHidden(pkg))
     }
 
-    fun unhide(pkg: String?): JSONObject {
+    /** Unmarks an app: it stays visible whether the phone is locked or open. */
+    fun unmark(pkg: String?): JSONObject {
         notOwner()?.let { return it }
-        if (pkg.isNullOrBlank()) return fail("Skriv appens pakkenavn, fx: unhide com.android.chrome")
-        wantedHidden = wantedHidden - pkg
+        if (pkg.isNullOrBlank()) return fail("Skriv appens pakkenavn, fx: unmark com.android.chrome")
+        marked = marked - pkg
         val info = appInfo(pkg) ?: return fail("Der er ingen app med pakkenavnet $pkg på telefonen.")
-        if (!info.isInstalledForUser() && !dpm.installExistingPackage(admin, pkg)) {
-            return fail("$pkg er fjernet fra telefonen og kunne ikke hentes frem. Er telefonen låst? Åbn for installation først.")
+        if (pkg in guardHidden) {
+            // Still hidden by the Messenger guard until its blocking service is on again.
+            return ok().put("package", pkg).put("marked", false).put("hidden", isHidden(pkg))
         }
-        dpm.setApplicationHidden(admin, pkg, false)
-        dpm.setUninstallBlocked(admin, pkg, false)
+        if (!info.isInstalledForUser() && !dpm.installExistingPackage(admin, pkg)) {
+            return fail("$pkg er fjernet fra telefonen og kunne ikke hentes frem. Er telefonen låst? Åbn den først.")
+        }
+        ensureVisible(pkg)
         if (isHidden(pkg)) return fail("Android ville ikke vise $pkg igen.")
-        return ok().put("package", pkg).put("hidden", false)
+        return ok().put("package", pkg).put("marked", false).put("hidden", false)
     }
 
-    /** Locked: the protection below, and nothing can be installed or updated. */
+    /** Locked: marked apps are hidden, the protection is on, and nothing can be installed. */
     fun lock(): JSONObject {
         notOwner()?.let { return it }
         for (restriction in PROTECTION + INSTALL_LOCK) dpm.addUserRestriction(admin, restriction)
-        return status()
+        return status() // status() runs reconcile(), which hides the marked apps
     }
 
-    /** Open for installation: Play Store (if visible) and adb may install, the protection stays. */
+    /** Open: marked apps are shown and apps can be installed; the protection stays on. */
     fun unlock(): JSONObject {
         notOwner()?.let { return it }
         for (restriction in PROTECTION) dpm.addUserRestriction(admin, restriction)
         dpm.clearUserRestriction(admin, INSTALL_LOCK)
-        return status()
+        return status() // status() runs reconcile(), which shows the marked apps again
     }
 
     /** Shows every app again, lifts all restrictions and stops being device owner. */
@@ -277,16 +291,20 @@ class Guard(context: Context) {
             } else {
                 emptySet()
             }
-        for (pkg in wantedHidden + guardHide) {
+        // Marked apps are hidden while locked and shown while open.
+        val locked = isLocked()
+        val markedNow = marked
+        val shouldHide = (if (locked) markedNow else emptySet()) + guardHide
+        for (pkg in shouldHide) {
             runCatching {
                 val info = appInfo(pkg)
                 if (info != null && info.isInstalledForUser() && !isHidden(pkg)) applyHidden(pkg)
             }
         }
-        // Show again any app the guard hid earlier that should no longer be guard-hidden (the
-        // service came back on, or its rule was removed), unless the PC also asked to hide it.
-        for (pkg in (guardHidden + guardHide) - guardHide) {
-            if (pkg in wantedHidden) continue
+        // Show what should be visible: marked apps while open, and apps the guard hid earlier
+        // that no longer need it (the service came back on, or its rule was removed).
+        val mayShow = (if (locked) emptySet() else markedNow) + guardHidden
+        for (pkg in mayShow - shouldHide) {
             runCatching { if (isHidden(pkg)) ensureVisible(pkg) }
         }
         guardHidden = guardHide
@@ -340,10 +358,12 @@ class Guard(context: Context) {
         }
     }
 
-    /** The given apps that are installed and not hidden, with their names. */
-    private fun visibleApps(packages: Collection<String>): JSONArray {
+    /** The given apps that are installed, not hidden and not marked, i.e. visible even when locked. */
+    private fun unmarkedApps(packages: Collection<String>): JSONArray {
         val result = JSONArray()
+        val markedNow = marked
         for (pkg in packages.sorted()) {
+            if (pkg in markedNow) continue
             val info = appInfo(pkg) ?: continue
             if (info.isInstalledForUser() && !isHidden(pkg)) {
                 result.put(JSONObject().put("package", pkg).put("label", label(info)))

@@ -1,21 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Smartdumbphone</string>
+    <string name="app_name">DumbSmartPhone</string>
     <string name="status_intro">Telefonen styres fra din pc. Her er ingen indstillinger.</string>
     <string name="status_not_owner">Appen er ikke sat op endnu. Følg opsætningsguiden på pc\'en.</string>
-    <string name="status_locked">Låst: der kan ikke installeres eller opdateres apps.</string>
-    <string name="status_open">Åben for installation.</string>
+    <string name="status_locked">Låst: de markerede apps er skjult, og der kan ikke installeres apps.</string>
+    <string name="status_open">Åben: de markerede apps er synlige, og der kan installeres apps.</string>
     <string name="status_not_locked_yet">Ikke låst endnu.</string>
-    <string name="status_no_hidden">Ingen apps er skjult.</string>
-    <string name="status_hidden_header">Skjulte apps (%1$d):</string>
+    <string name="status_no_marked">Ingen apps er markeret til at blive skjult.</string>
+    <string name="status_marked_header">Skjules, når telefonen er låst (%1$d):</string>
     <string name="status_not_hidden_yet">" (ikke skjult endnu)"</string>
-    <string name="status_visible_browsers">Browsere, der ikke er skjult: %1$s</string>
+    <string name="status_unmarked_browsers">Browsere, der ikke er markeret: %1$s</string>
     <string name="status_adb_apps">Apps, der kan styre telefonen ligesom pc\'en: %1$s</string>
     <string name="status_test_mode">Testtilstand: kan fjernes igen fra pc\'en.</string>
     <string name="status_version">Version %1$s · Android %2$s</string>
-    <string name="status_blocking_disabled">Blokering af interne browsere er ikke slået til.</string>
-    <string name="status_blocking_on">Blokering af interne browsere er slået til.</string>
-    <string name="status_blocking_off">Blokeringstjenesten er slået fra på telefonen. De berørte apps er skjult, indtil den slås til fra pc\'en.</string>
-    <string name="blocker_label">Smartdumbphone-blokering</string>
-    <string name="blocker_description">Lukker interne browsere og Reels i apps, fx i Messenger, ved at trykke tilbage. Slås til og fra fra computeren.</string>
+    <string name="status_blocking_disabled">Browseren i Messenger er ikke blokeret.</string>
+    <string name="status_blocking_on">Browseren i Messenger er blokeret.</string>
+    <string name="status_blocking_off">Messenger-blokeringen er slået fra på telefonen, så Messenger er skjult, indtil den slås til igen.</string>
+    <string name="blocker_label">DumbSmartPhone (Messenger-blokering)</string>
+    <string name="blocker_description">Lukker den indbyggede browser i Messenger ved at trykke tilbage. Slås til og fra fra computeren.</string>
 </resources>

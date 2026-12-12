@@ -1,9 +1,9 @@
 @echo off
-rem Sends one command to the Smartdumbphone app on the phone over USB (adb).
+rem Sends one command to the DumbSmartPhone app on the phone over USB (adb).
 rem Examples:
 rem   sdp status
-rem   sdp hide com.android.chrome
-rem   sdp unhide com.android.chrome
+rem   sdp mark com.android.chrome     (hidden while the phone is locked)
+rem   sdp unmark com.android.chrome
 rem   sdp lock
 rem   sdp unlock
 rem   sdp list
@@ -19,7 +19,7 @@ if not "%ADB%"=="adb" if not exist "%ADB%" (
   exit /b 1
 )
 if "%~1"=="" (
-  echo Brug: sdp status ^| list ^| hide PAKKE ^| unhide PAKKE ^| lock ^| unlock ^| release JA
+  echo Brug: sdp status ^| list ^| mark PAKKE ^| unmark PAKKE ^| lock ^| unlock ^| release JA
   exit /b 1
 )
 set "URI=content://io.github.tbmagi.smartdumbphone.control"

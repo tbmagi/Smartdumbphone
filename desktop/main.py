@@ -1,4 +1,4 @@
-"""Starts the Smartdumbphone PC program: double-click start.cmd, or run 'py main.py'."""
+"""Starts the DumbSmartPhone PC program: double-click start.cmd, or run 'py main.py'."""
 
 import os
 import sys
@@ -10,7 +10,7 @@ def _show_fatal(text):
     if os.name == "nt":
         import ctypes
 
-        ctypes.windll.user32.MessageBoxW(None, text, "Smartdumbphone", 0x10)
+        ctypes.windll.user32.MessageBoxW(None, text, "DumbSmartPhone", 0x10)
     else:
         print(text, file=sys.stderr)
 

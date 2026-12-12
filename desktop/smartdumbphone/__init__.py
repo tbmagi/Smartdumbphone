@@ -1,1 +1,1 @@
-"""PC program that controls the Smartdumbphone app on the phone over USB (adb)."""
+"""PC program that controls the DumbSmartPhone app on the phone over USB (adb)."""

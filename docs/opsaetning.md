@@ -217,31 +217,35 @@ med en linje som `Result: Bundle[{json={"ok":true, ...}}]`.
    desktop\sdp status
    ```
 
-   Der skal stå `"deviceOwner":true`. Åbn også appen **Smartdumbphone** på telefonen.
+   Der skal stå `"deviceOwner":true`. Åbn også appen **DumbSmartPhone** på telefonen.
    Den viser det samme.
 
-2. **Skjul og vis en app**
+2. **Markér en app, og lås**
+
+   En *markeret* app er skjult, når telefonen er låst, og synlig, når den er åben.
 
    ```powershell
-   desktop\sdp hide com.android.chrome
+   desktop\sdp mark com.android.chrome
+   desktop\sdp lock
    ```
 
-   Chrome forsvinder fra telefonen. Hent den frem igen med:
+   Chrome forsvinder fra telefonen. Åbn telefonen igen med:
 
    ```powershell
-   desktop\sdp unhide com.android.chrome
+   desktop\sdp unlock
    ```
 
-   Ikonet kommer tilbage i app-oversigten. Du skal måske selv lægge det på
+   Chrome kommer tilbage i app-oversigten. Du skal måske selv lægge ikonet på
    startskærmen igen.
 
 3. **Virker MitID og banken uden Play Butik og browser?** Dette er den vigtigste test.
-   Skjul de tre apps, der skal være skjult til daglig:
+   Markér de tre apps, der skal være skjult til daglig, og lås:
 
    ```powershell
-   desktop\sdp hide com.android.vending
-   desktop\sdp hide com.android.chrome
-   desktop\sdp hide com.google.android.googlequicksearchbox
+   desktop\sdp mark com.android.vending
+   desktop\sdp mark com.android.chrome
+   desktop\sdp mark com.google.android.googlequicksearchbox
+   desktop\sdp lock
    ```
 
    Prøv nu disse tre ting, og skriv ned, hvad der sker:
@@ -250,12 +254,10 @@ med en linje som `Result: Bundle[{json={"ok":true, ...}}]`.
    - Brug *Log på med MitID* inde i en app på telefonen, fx e-Boks eller MobilePay.
      Det er den, der oftest har brug for en browser.
 
-   Vis derefter de tre apps igen:
+   Åbn derefter telefonen igen. De tre apps kommer frem og forbliver markerede:
 
    ```powershell
-   desktop\sdp unhide com.android.vending
-   desktop\sdp unhide com.android.chrome
-   desktop\sdp unhide com.google.android.googlequicksearchbox
+   desktop\sdp unlock
    ```
 
 4. **Lås for installation**
@@ -264,7 +266,8 @@ med en linje som `Result: Bundle[{json={"ok":true, ...}}]`.
    desktop\sdp lock
    ```
 
-   Svaret skal indeholde `"locked":true`. Tjek nu på telefonen:
+   Svaret skal indeholde `"locked":true`, og de markerede apps er skjult igen. Tjek nu
+   på telefonen:
    - Søg efter **Installer ukendte apps** i Indstillinger. Det skal være spærret af
      administratoren.
    - Søg efter **Nulstil**, og åbn siden med *Slet alle data* (gendan
@@ -280,7 +283,7 @@ med en linje som `Result: Bundle[{json={"ok":true, ...}}]`.
    adb install -r -t android\app\build\outputs\apk\debug\app-debug.apk
    ```
 
-5. **Åbn for installation igen**
+5. **Åbn telefonen igen**
 
    ```powershell
    desktop\sdp unlock
@@ -298,24 +301,22 @@ opførte sig mærkeligt.
 
 ## Når testen er god: lås telefonen
 
-Hvis alt i test 3 virkede, så kør:
+Til daglig bruger du pc-programmet (se [pc-program.md](pc-program.md)). Vil du gøre det
+med kommandoer, så kør:
 
 ```powershell
-desktop\sdp hide com.android.vending
-desktop\sdp hide com.android.chrome
-desktop\sdp hide com.google.android.googlequicksearchbox
 desktop\sdp status
 ```
 
-Linjerne skjuler Play Butik, Chrome og Google-appen, som også indeholder Assistent og
-Lens. Se så på svaret fra `status`:
+Play Butik, Chrome og Google-appen (som også indeholder Assistent og Lens) er markeret
+fra test 3. Se så på svaret fra `status`:
 
-- **`"visibleBrowsers"`** skal være `[]`. Står der andre browsere, fx Firefox eller
-  Edge, så skjul hver af dem med `desktop\sdp hide <pakkenavn>`.
-- **`"adbApps"`** skal være `[]`. Står der en app, fx Shizuku eller Termux, kan den
-  styre telefonen ligesom pc'en. Skjul den på samme måde.
+- **`"unmarkedBrowsers"`** skal være `[]`. Står der andre browsere, fx Firefox eller
+  Edge, så markér hver af dem med `desktop\sdp mark <pakkenavn>`.
+- **`"unmarkedAdbApps"`** skal være `[]`. Står der en app, fx Shizuku eller Termux, kan
+  den styre telefonen ligesom pc'en. Markér den på samme måde.
 
-Har du Gemini eller Google Lens som separate apps, kan du også skjule
+Har du Gemini eller Google Lens som separate apps, kan du også markere
 `com.google.android.apps.bard` og `com.google.ar.lens`. Får du svaret "Der er ingen
 app med pakkenavnet", har du ikke den app. Til sidst:
 
@@ -325,9 +326,9 @@ desktop\sdp lock
 
 **Hvis noget i test 3 ikke virkede:**
 
-- Hvis det kun virkede, når **Play Butik** var synlig, så spring den første hide-linje
-  over. Play Butik er så synlig, men den kan ikke installere noget, mens telefonen er
-  låst.
+- Hvis det kun virkede, når **Play Butik** var synlig, så fjern markeringen med
+  `desktop\sdp unmark com.android.vending`. Play Butik er så synlig, men den kan ikke
+  installere noget, mens telefonen er låst.
 - Hvis *Log på med MitID* kun virkede, når **Chrome** var synlig, så lås ikke endnu, og
   skriv til mig. Så laver jeg en løsning, hvor Chrome er synlig, men kun kan åbne
   MitID og din banks sider.
@@ -339,34 +340,34 @@ bankapps bliver opdateret:
 
 ```powershell
 desktop\sdp unlock
-desktop\sdp unhide com.android.vending
 ```
 
-Åbn Play Butik, og vælg *Profil > Administrer apps og enhed > Opdater alle*. Vent, til
-der står, at alle apps er opdaterede. Bagefter:
+Alle markerede apps, også Play Butik, er nu synlige. Åbn Play Butik, og vælg
+*Profil > Administrer apps og enhed > Opdater alle*. Vent, til der står, at alle apps
+er opdaterede. Bagefter:
 
 ```powershell
-desktop\sdp hide com.android.vending
 desktop\sdp status
 desktop\sdp lock
 ```
 
-Tjek i svaret fra `status`, at `"visibleBrowsers"` og `"adbApps"` stadig er `[]`.
+Tjek i svaret fra `status`, at `"unmarkedBrowsers"` og `"unmarkedAdbApps"` stadig er
+`[]`.
 
 > Mens telefonen er låst, kan MitID-appen eller bankappen kræve en opdatering og holde
-> op med at virke, indtil du har åbnet for installation fra pc'en. Hav MitID-kodeviser,
+> op med at virke, indtil du har åbnet telefonen fra pc'en. Hav MitID-kodeviser,
 > kodeoplæser eller chip som reserve.
 
 ## Alle kommandoer
 
 | Kommando | Hvad den gør |
 |---|---|
-| `desktop\sdp status` | Viser tilstand, skjulte apps, synlige browsere og adb-apps |
-| `desktop\sdp list` | Viser alle apps på telefonen. Listen er lang og er mest til pc-programmet i trin 2 |
-| `desktop\sdp hide PAKKE` | Skjuler en app helt. Virker kun for apps med ikon og for browsere |
-| `desktop\sdp unhide PAKKE` | Viser en app igen |
-| `desktop\sdp lock` | Låser: intet kan installeres eller opdateres |
-| `desktop\sdp unlock` | Åbner for installation. Beskyttelsen forbliver slået til |
+| `desktop\sdp status` | Viser tilstand, markerede apps, umarkerede browsere og adb-apps |
+| `desktop\sdp list` | Viser alle apps på telefonen. Listen er lang og er mest til pc-programmet |
+| `desktop\sdp mark PAKKE` | Markerer en app: den er skjult, når telefonen er låst. Virker kun for apps med ikon og for browsere |
+| `desktop\sdp unmark PAKKE` | Fjerner markeringen: appen er altid synlig |
+| `desktop\sdp lock` | Låser: de markerede apps skjules, og intet kan installeres eller opdateres |
+| `desktop\sdp unlock` | Åbner: de markerede apps vises, og der kan installeres. Beskyttelsen forbliver slået til |
 | `desktop\sdp release JA` | Fjerner det hele igen (se nedenfor) |
 
 **Beskyttelsen**, som er slået til fra første `lock` eller `unlock`, spærrer for:
@@ -376,10 +377,12 @@ Tjek i svaret fra `status`, at `"visibleBrowsers"` og `"adbApps"` stadig er `[]`
 - sikker tilstand
 - *Slet alle data* via Indstillinger
 
-## Opdatering af appen senere
+## Opdatering af telefon-appen
 
-Telefonen skal være åben for installation, og appen skal være bygget på samme pc
-(med samme `debug.keystore`):
+Hent den nyeste kode i GitHub Desktop (*Fetch origin*, derefter *Pull origin*), og byg
+appen igen i Android Studio (trin 2, punkt 5). Telefonen skal være åben, og appen skal
+være bygget på samme pc (med samme `debug.keystore`). Installer den med `adb install`
+som herunder, ikke ved at trykke på APK-filen på telefonen:
 
 ```powershell
 desktop\sdp unlock
@@ -424,5 +427,5 @@ Vil du sætte appen op igen bagefter, skal du fjerne alle konti igen (trin 6).
   bruger `desktop\sdp`. Send mig hele linjen.
 - **Svaret siger `Error while accessing provider`:** Appen er ikke installeret, eller
   telefonen er ikke låst op efter en genstart.
-- **Svaret siger `har ikke noget ikon i app-oversigten`:** Appen kan ikke skjules,
+- **Svaret siger `har ikke noget ikon i app-oversigten`:** Appen kan ikke markeres,
   fordi den er en del af systemet. Det er en sikring, så telefonen ikke går i stykker.

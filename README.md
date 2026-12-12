@@ -1,4 +1,4 @@
-# Smartdumbphone
+# DumbSmartPhone
 
 Styr fra din pc, hvilke apps der findes på din OnePlus. Formålet er, at man ikke kan
 hente Play Butik eller en browser frem og installere apps igen i et svagt øjeblik, når
@@ -9,24 +9,26 @@ man kun har telefonen i hånden.
 - **På telefonen** ligger en lille app uden knapper eller indstillinger. Den er sat
   som *device owner*, den rolle firmaer bruger til at styre arbejdstelefoner. Den gør
   kun, hvad pc'en beder om over USB-kablet:
-  - skjuler eller viser apps
-  - låser for installation, så intet kan installeres eller opdateres
+  - låser telefonen: de apps, du har markeret, skjules, og intet kan installeres eller
+    opdateres
+  - åbner telefonen igen: de markerede apps kommer frem, og der kan installeres
   - spærrer for APK-filer, nye brugere og gæster, sikker tilstand og nulstilling via
     Indstillinger
-  - blokerer interne browsere i apps (fx browseren i Messenger), så man ikke kan surfe
-    eller se Reels den vej
+  - blokerer browseren inde i Messenger, så man ikke kan surfe eller se Reels den vej
 
   Android husker selv alle indstillingerne, så appen behøver ikke køre i baggrunden.
 - **På pc'en** styrer du det hele fra et lille program med et vindue
-  (`desktop\start.cmd`). Det taler med telefonen via adb over USB-kablet.
+  (`desktop\start.cmd`): én knap, der låser og åbner telefonen, og en liste over apps,
+  hvor du sætter flueben ved dem, der skal skjules, når telefonen er låst. Det taler med
+  telefonen via adb over USB-kablet.
 
 ## Status
 
 | Trin | Indhold | Status |
 |---|---|---|
 | 1 | Telefon-app + opsætningsguide | Klar til test: følg [docs/opsaetning.md](docs/opsaetning.md) |
-| 2 | Pc-program med liste over apps og knapperne Lås / Åbn for installation | Klar til test: følg [docs/pc-program.md](docs/pc-program.md) |
-| 5 | Blokering af interne browsere og Reels (fx i Messenger) | Klar til test: følg [docs/blokering.md](docs/blokering.md) |
+| 2 | Pc-program med én lås/åbn-knap og flueben ved de apps, der skal skjules | Klar til test: følg [docs/pc-program.md](docs/pc-program.md) |
+| 5 | Blokering af browseren og Reels i Messenger | Klar til test: følg [docs/blokering.md](docs/blokering.md) |
 
 ## Mapper
 
@@ -38,19 +40,18 @@ man kun har telefonen i hånden.
 
 ## Det dækker løsningen ikke
 
-- **Indbyggede browsere:** Browseren i Messenger blokeres som standard. Andre apps med
-  indbygget browser blokeres først, når der laves en regel for dem (se
-  [docs/blokering.md](docs/blokering.md)). En browser, der ikke er blokeret, kan stadig
+- **Indbyggede browsere:** Kun browseren i Messenger kan blokeres (se
+  [docs/blokering.md](docs/blokering.md)). Andre apps med indbygget browser kan stadig
   bruges til at surfe, men aldrig til at installere apps.
 - **Andre computere:** Enhver pc med adb, som du godkender på telefonen, kan styre
   den. I praksis er din pc og USB-kablet nøglen.
 - **adb-apps på telefonen:** En adb-app på telefonen selv, fx Shizuku, LADB eller
   Termux, kan via "Trådløs fejlretning" gøre det samme som pc'en. Den kan også fjerne
-  testversionen. Den slags apps skal derfor være skjult; `status` viser dem under
-  `adbApps`.
+  testversionen. Den slags apps skal derfor være markeret. Pc-programmet viser dem med
+  rødt, så længe de ikke er det.
 - **Opdateringer:** Mens telefonen er låst, opdateres intet: hverken WebView,
-  Google Play-tjenester, MitID eller bankapps. Åbn for installation og opdatér hver
-  eller hver anden uge. Hav MitID-kodeviser, kodeoplæser eller chip som reserve.
+  Google Play-tjenester, MitID eller bankapps. Åbn telefonen og opdatér hver eller hver
+  anden uge. Hav MitID-kodeviser, kodeoplæser eller chip som reserve.
 - **Fabriksnulstilling:** En nulstilling via gendannelsestilstand (knapperne ved
   opstart) fjerner det hele.
 
@@ -62,4 +63,5 @@ man kun har telefonen i hånden.
 - **Ingen nøgler på GitHub:** Nøgler må aldrig lægges på GitHub. `.gitignore`
   udelukker dem.
 - **Pakkenavnet:** Appens pakkenavn `io.github.tbmagi.smartdumbphone` må aldrig
-  ændres.
+  ændres. Derfor hedder pakken, mappen `C:\Smartdumbphone` og GitHub-projektet stadig
+  Smartdumbphone, selvom programmet nu hedder DumbSmartPhone.

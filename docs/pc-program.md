@@ -1,10 +1,10 @@
-# Pc-programmet (trin 2)
+# Pc-programmet DumbSmartPhone (trin 2)
 
-Pc-programmet er et vindue, hvor du styrer telefonen med knapper i stedet for kommandoer:
+Pc-programmet er et vindue, hvor du styrer telefonen uden kommandoer:
 
-- **Lås telefonen** og **Åbn for installation**
-- en liste over telefonens apps, hvor du kan skjule og vise dem
-- en advarsel, hvis en browser eller en app, der kan styre telefonen, ikke er skjult
+- **Én stor knap**, der låser og åbner telefonen
+- **En liste over telefonens apps.** Sæt flueben ved de apps, der skal være skjult, når
+  telefonen er låst.
 
 Telefon-appen skal være sat op som device owner først (se
 [opsaetning.md](opsaetning.md), trin 1-9, især test 3 med MitID og banken). Ellers
@@ -42,63 +42,61 @@ med Python.
 
 Der kommer kort et sort vindue, og så åbner programmet. Første gang kan det tage lidt
 tid, hvis Python skal hente noget. Programmet finder selv adb fra Android Studio og
-forbinder til telefonen. Øverst står der, om telefonen er forbundet, og om den er låst
-eller åben for installation.
+forbinder til telefonen. Øverst står der, om telefonen er forbundet, og om den er
+**LÅST** eller **ÅBEN**.
 
-Lukker du vinduet, mens telefonen er åben for installation, spørger programmet, om du
-vil låse den først.
+Lukker du vinduet, mens telefonen er åben, spørger programmet, om du vil låse den
+først.
 
 ## 4. Sådan bruger du det
 
-**De to store knapper**
+**Den store knap**
 
-- **Lås telefonen:** Der kan hverken installeres eller opdateres apps.
-- **Åbn for installation:** Du kan installere og opdatere apps fra Play Butik. Husk at
+Knappen øverst til højre skifter mellem de to tilstande:
+
+- **Låst (grøn):** De apps, du har sat flueben ved, er skjult, og der kan hverken
+  installeres eller opdateres apps. Knappen hedder **Åbn telefonen**.
+- **Åben (orange):** De apps, du har sat flueben ved, er synlige igen, og du kan
+  installere og opdatere apps fra Play Butik. Knappen hedder **Lås telefonen**. Husk at
   låse igen bagefter.
-
-Fluebenet under knapperne bestemmer, om Play Butik skal skjules, når du låser, og vises
-igen, når du åbner. Fjern det kun, hvis MitID eller din bank ikke virker uden Play Butik
-(se test 3 i opsaetning.md).
-
-**Den røde advarsel**
-
-Står der en rød linje, fx *Browsere, der ikke er skjult: Firefox*, er der en app, som
-kan bruges til at komme uden om låsen. Tryk **Skjul dem**.
 
 **Listen over apps**
 
-- Skriv i **Søg** for at finde en app ud fra navn eller pakkenavn.
-- Vælg en eller flere apps, og tryk **Skjul valgte** eller **Vis valgte**. Hold Ctrl
-  nede for at vælge flere.
-- **Status** er *Synlig*, *Skjult* eller *Fjernet*. *Fjernet* betyder, at appen er
-  fjernet fra telefonen på en anden måde, fx med adb.
-- **Bemærkning** fortæller, om appen er en browser, Play Butik, en app, der kan styre
-  telefonen, eller en app, der ikke kan skjules.
-- **Blå** linjer er skjulte (eller fjernede) apps. **Røde** linjer er synlige apps,
-  der kan bruges til at komme uden om låsen, fx browsere. **Grå** linjer med
-  *Kan ikke skjules* er dele, telefonen skal bruge.
-- Normalt vises kun apps med et ikon og skjulte apps. Sæt flueben i
-  **Vis også Androids egne dele** for at se resten.
-- **Opdater** henter listen igen fra telefonen.
+- **Skjul når låst:** Klik på fluebenet for at sætte eller fjerne det. Ændringen sendes
+  til telefonen med det samme. Er telefonen låst, skjules appen også med det samme, og
+  fjerner du fluebenet, kommer den frem igen. Du kan også vælge flere apps (hold Ctrl
+  nede) og trykke på mellemrumstasten.
+- Apps **uden flueben** er altid synlige.
+- **Røde** linjer er apps uden flueben, som kan bruges til at komme uden om låsen, fx
+  browsere eller apps, der kan styre telefonen. Over listen står et rødt tip, så længe
+  der er sådan en app. Sæt flueben ved dem.
+- **Grå** linjer uden afkrydsningsfelt (*Kan ikke skjules*) er dele, telefonen skal
+  bruge.
+- **Bemærkning** fortæller fx, om appen er en browser, eller om den er skjult lige nu.
+- **Ekstra** bruges kun ved **Messenger**: *Bloker browser: Ja/Nej*. Klik på teksten
+  for at slå blokeringen af Messengers indbyggede browser til eller fra (se
+  [blokering.md](blokering.md)).
+- Skriv i **Søg** for at finde en app ud fra navn eller pakkenavn. **Opdater** henter
+  listen igen fra telefonen.
 
 ## 5. Sådan bruger du det til daglig
 
 **Første gang**
 
 1. Har du lavet test 3 i opsaetning.md (MitID og banken)? Virkede *Log på med MitID*
-   kun, når Chrome var synlig, så skjul ikke Chrome endnu, og skriv til mig. Virkede
-   MitID kun med Play Butik synlig, så fjern fluebenet under knapperne.
-2. Find og skjul **Chrome** og **Google** (Google-appen). Har du **Gemini** eller
-   **Google Lens**, så skjul dem også.
-3. Står der en rød advarsel, så tryk **Skjul dem**.
+   kun, når Chrome var synlig, så sæt ikke flueben ved Chrome endnu, og skriv til mig.
+   Virkede MitID kun med Play Butik synlig, så sæt ikke flueben ved Play Butik.
+2. Sæt flueben ved **Google Play Butik**, **Chrome** og **Google** (Google-appen). Har
+   du **Gemini** eller **Google Lens**, så sæt også flueben ved dem.
+3. Står der et rødt tip over listen, så sæt flueben ved de apps, det nævner.
 4. Tryk **Lås telefonen**.
 
 **Når du vil installere eller opdatere apps**, fx hver eller hver anden uge:
 
-1. Tryk **Åbn for installation**.
+1. Tryk **Åbn telefonen**. Play Butik og de andre apps med flueben kommer frem.
 2. Åbn Play Butik på telefonen, og vælg *Profil > Administrer apps og enhed > Opdater
    alle*. Vent, til alle apps er opdaterede.
-3. Tryk **Lås telefonen**. Tjek, at der ikke står en rød advarsel.
+3. Tryk **Lås telefonen**. Tjek, at der ikke står et rødt tip over listen.
 
 ## Nødudgang
 
@@ -119,7 +117,9 @@ Svarer telefon-appen slet ikke, så brug den manuelle nødudgang i
 | *Telefonen har ikke godkendt pc'en* | Lås telefonen op, og tryk Tillad i beskeden om USB-fejlretning. |
 | *Appen på telefonen svarer ikke* | Lås telefonen op. Er appen installeret (opsaetning.md, trin 4)? |
 | *Appen styrer ikke telefonen* | Appen er ikke device owner endnu. Følg opsaetning.md, trin 5-8. |
-| *... kan ikke skjules ...* | Appen er en del af systemet. Det er en sikring, så telefonen ikke går i stykker. |
+| *Telefon-appen skal opdateres* | Pc-programmet er nyere end appen på telefonen. Byg og installer den nye app (opsaetning.md, afsnittet *Opdatering af telefon-appen*). |
+| *... Tryk Åbn telefonen først.* | Telefonen er låst, og det, du prøvede, kræver, at den er åben. |
+| *... kan ikke skjules ...* | Appen er en del af systemet og har intet afkrydsningsfelt. Det er en sikring, så telefonen ikke går i stykker. |
 | Et vindue med *Programmet stoppede med en fejl* eller *Programmet fik en fejl* | Tag et skærmbillede, og send det til mig. |
 | Der sker ingenting, når du dobbeltklikker på `start.cmd` | Åbn PowerShell, skriv `cd C:\Smartdumbphone\desktop` og derefter `py -3 main.py`. Send mig det, der står. |
 

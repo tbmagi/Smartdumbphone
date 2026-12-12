@@ -45,21 +45,22 @@ class StatusActivity : Activity() {
                 )
             )
             appendLine()
-            val hidden = status.optJSONArray("hidden")
-            val count = hidden?.length() ?: 0
+            val locked = status.optBoolean("locked")
+            val marked = status.optJSONArray("marked")
+            val count = marked?.length() ?: 0
             if (count == 0) {
-                appendLine(getString(R.string.status_no_hidden))
+                appendLine(getString(R.string.status_no_marked))
             } else {
-                appendLine(getString(R.string.status_hidden_header, count))
+                appendLine(getString(R.string.status_marked_header, count))
                 for (i in 0 until count) {
-                    val app = hidden!!.getJSONObject(i)
+                    val app = marked!!.getJSONObject(i)
                     append("• ").append(app.optString("label"))
-                    if (!app.optBoolean("hidden")) append(getString(R.string.status_not_hidden_yet))
+                    if (locked && !app.optBoolean("hidden")) append(getString(R.string.status_not_hidden_yet))
                     appendLine()
                 }
             }
-            appendNames(status, "visibleBrowsers", R.string.status_visible_browsers)
-            appendNames(status, "adbApps", R.string.status_adb_apps)
+            appendNames(status, "unmarkedBrowsers", R.string.status_unmarked_browsers)
+            appendNames(status, "unmarkedAdbApps", R.string.status_adb_apps)
             if (status.optInt("ruleCount") > 0) {
                 appendLine()
                 appendLine(

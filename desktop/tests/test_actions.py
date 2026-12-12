@@ -9,7 +9,7 @@ from smartdumbphone.phone import PhoneError  # noqa: E402
 
 
 class FakePhone:
-    """Records commands; packages in 'refuse' make hide/unhide fail like the real app."""
+    """Records commands; packages in 'refuse' make mark/unmark fail like the real app."""
 
     def __init__(self, refuse=()):
         self.calls = []
@@ -19,72 +19,62 @@ class FakePhone:
         self.calls.append((method, arg))
         if arg in self.refuse:
             raise PhoneError("Afvist: %s" % arg)
+        if method in ("mark", "unmark"):
+            return {"ok": True, "package": arg, "marked": method == "mark", "hidden": False}
         return {"ok": True}
 
 
 class LockTest(unittest.TestCase):
-    def test_lock_hides_store_before_locking(self):
+    def test_open_phone_is_locked(self):
         phone = FakePhone()
-        self.assertEqual(actions.lock(phone, hide_store=True), [])
-        self.assertEqual(phone.calls, [("hide", "com.android.vending"), ("lock", None)])
-
-    def test_lock_without_store(self):
-        phone = FakePhone()
-        actions.lock(phone, hide_store=False)
+        self.assertTrue(actions.toggle_lock(phone, {"locked": False}))
         self.assertEqual(phone.calls, [("lock", None)])
 
-    def test_lock_still_locks_if_store_cannot_be_hidden(self):
-        phone = FakePhone(refuse={"com.android.vending"})
-        notes = actions.lock(phone, hide_store=True)
-        self.assertEqual(phone.calls[-1], ("lock", None))
-        self.assertEqual(len(notes), 1)
-        self.assertIn("Play Butik", notes[0])
-
-    def test_open_unlocks_before_showing_store(self):
+    def test_locked_phone_is_opened(self):
         phone = FakePhone()
-        actions.open_for_install(phone, show_store=True)
-        self.assertEqual(phone.calls, [("unlock", None), ("unhide", "com.android.vending")])
+        self.assertFalse(actions.toggle_lock(phone, {"locked": True}))
+        self.assertEqual(phone.calls, [("unlock", None)])
 
     def test_lock_failure_is_raised(self):
         class Broken(FakePhone):
             def call(self, method, arg=None):
-                if method == "lock":
-                    raise PhoneError("nej")
-                return super().call(method, arg)
+                raise PhoneError("nej")
 
         with self.assertRaises(PhoneError):
-            actions.lock(Broken(), hide_store=True)
+            actions.toggle_lock(Broken(), {})
 
 
-class SetHiddenTest(unittest.TestCase):
-    def test_collects_errors_and_continues(self):
-        phone = FakePhone(refuse={"b"})
-        errors = actions.set_hidden(phone, ["a", "b", "c"], hidden=True)
-        self.assertEqual(errors, ["Afvist: b"])
-        self.assertEqual(phone.calls, [("hide", "a"), ("hide", "b"), ("hide", "c")])
-
-    def test_show(self):
+class SetMarkedTest(unittest.TestCase):
+    def test_mark_and_unmark(self):
         phone = FakePhone()
-        actions.set_hidden(phone, ["a"], hidden=False)
-        self.assertEqual(phone.calls, [("unhide", "a")])
+        self.assertTrue(actions.set_marked(phone, "a", True)["marked"])
+        self.assertFalse(actions.set_marked(phone, "a", False)["marked"])
+        self.assertEqual(phone.calls, [("mark", "a"), ("unmark", "a")])
+
+    def test_refusal_is_raised(self):
+        with self.assertRaises(PhoneError):
+            actions.set_marked(FakePhone(refuse={"a"}), "a", True)
 
 
 STATUS = {
     "deviceOwner": True,
     "locked": True,
     "protected": True,
-    "visibleBrowsers": [{"package": "org.mozilla.firefox", "label": "Firefox"}],
-    "adbApps": [{"package": "moe.shizuku.privileged.api", "label": "Shizuku"}],
+    "marked": [{"package": "com.android.chrome", "label": "Chrome", "hidden": True}],
+    "unmarkedBrowsers": [{"package": "org.mozilla.firefox", "label": "Firefox"}],
+    "unmarkedAdbApps": [{"package": "moe.shizuku.privileged.api", "label": "Shizuku"}],
 }
 
 APPS = [
-    {"package": "com.android.chrome", "label": "Chrome", "installed": True, "hidden": True,
+    {"package": "com.android.chrome", "label": "Chrome", "installed": True, "hidden": True, "marked": True,
      "launchable": True, "browser": True, "protected": False},
     {"package": "org.mozilla.firefox", "label": "Firefox", "installed": True, "hidden": False,
      "launchable": True, "browser": True, "protected": False},
     {"package": "com.android.vending", "label": "Google Play Butik", "installed": False, "hidden": False,
      "launchable": True, "browser": False, "protected": False},
     {"package": "moe.shizuku.privileged.api", "label": "Shizuku", "installed": True, "hidden": False,
+     "launchable": True, "browser": False, "protected": False},
+    {"package": "com.facebook.orca", "label": "Messenger", "installed": True, "hidden": False,
      "launchable": True, "browser": False, "protected": False},
     {"package": "com.android.providers.settings", "label": "Settings Storage", "installed": True,
      "hidden": False, "launchable": False, "browser": False, "protected": True},
@@ -102,10 +92,7 @@ class BlockingTest(unittest.TestCase):
         self.assertEqual(actions.blocking_state(dict(base)), "disabled_on_phone")
         self.assertEqual(actions.blocking_state({"blockingEnabled": True, "ruleCount": 0}), "norules")
 
-    def test_buttons(self):
-        self.assertEqual(actions.blocking_button("off"), "Slå blokering til")
-        self.assertEqual(actions.blocking_button("disabled_on_phone"), "Slå til igen")
-        self.assertEqual(actions.blocking_button("on"), "Slå blokering fra")
+    def test_toggle_direction(self):
         self.assertTrue(actions.blocking_turn_on("off"))
         self.assertTrue(actions.blocking_turn_on("disabled_on_phone"))
         self.assertFalse(actions.blocking_turn_on("on"))
@@ -142,52 +129,85 @@ class BlockingTest(unittest.TestCase):
 
 
 class TextTest(unittest.TestCase):
-    def test_warnings(self):
-        lines = actions.warnings(STATUS)
-        self.assertEqual(len(lines), 2)
-        self.assertIn("Firefox", lines[0])
-        self.assertIn("Shizuku", lines[1])
-        self.assertEqual(actions.warnings({"visibleBrowsers": [], "adbApps": []}), [])
+    def test_hint_names_unmarked_browsers_and_adb_apps(self):
+        text = actions.hint(STATUS)
+        self.assertIn("Firefox", text)
+        self.assertIn("Shizuku", text)
+        self.assertEqual(actions.hint({"unmarkedBrowsers": [], "unmarkedAdbApps": []}), "")
+        self.assertEqual(actions.hint({}), "")
 
-    def test_apps_to_hide(self):
-        self.assertEqual(actions.apps_to_hide(STATUS), ["org.mozilla.firefox", "moe.shizuku.privileged.api"])
+    def test_mode_texts(self):
+        self.assertEqual(actions.mode_title(STATUS), "Telefonen er LÅST")
+        self.assertEqual(actions.lock_button_text(STATUS), "Åbn telefonen")
+        self.assertIn("skjult", actions.mode_detail(STATUS))
+        opened = dict(STATUS, locked=False)
+        self.assertEqual(actions.mode_title(opened), "Telefonen er ÅBEN")
+        self.assertEqual(actions.lock_button_text(opened), "Lås telefonen")
+        self.assertIn("synlige", actions.mode_detail(opened))
+        self.assertTrue(actions.mode_title({"deviceOwner": False}).startswith("Appen styrer ikke"))
 
-    def test_mode_text(self):
-        self.assertTrue(actions.mode_text(STATUS).startswith("Låst"))
-        self.assertEqual(actions.mode_text(dict(STATUS, locked=False)), "Åben for installation")
-        self.assertEqual(actions.mode_text(dict(STATUS, locked=False, protected=False)), "Ikke låst endnu")
-        self.assertTrue(actions.mode_text({"deviceOwner": False}).startswith("Appen styrer ikke"))
+    def test_old_phone_app_is_detected(self):
+        self.assertTrue(actions.is_current_phone_app(STATUS))
+        self.assertFalse(actions.is_current_phone_app({"deviceOwner": True, "hidden": []}))
 
     def test_friendly_error_uses_button_name(self):
-        error = PhoneError("x er fjernet. Er telefonen låst? Kør unlock først.")
-        self.assertTrue(actions.friendly(error).endswith("Tryk Åbn for installation først."))
+        error = PhoneError("x er fjernet. Er telefonen låst? Åbn den først.")
+        self.assertTrue(actions.friendly(error).endswith("Tryk Åbn telefonen først."))
 
 
 class AppRowsTest(unittest.TestCase):
-    def test_default_list_hides_androids_own_parts_and_sorts_by_name(self):
-        rows = actions.app_rows(APPS, STATUS)
-        names = [row[1] for row in rows]
-        self.assertEqual(names, ["Chrome", "Firefox", "Google Play Butik", "Indstillinger", "Shizuku"])
+    def rows(self, status=STATUS, **kwargs):
+        return {row["package"]: row for row in actions.app_rows(APPS, status, **kwargs)}
 
-    def test_show_all(self):
-        rows = actions.app_rows(APPS, STATUS, show_all=True)
-        self.assertIn("com.android.providers.settings", [row[0] for row in rows])
+    def test_lists_apps_with_icons_sorted_by_name(self):
+        names = [row["name"] for row in actions.app_rows(APPS, STATUS)]
+        self.assertEqual(names, ["Chrome", "Firefox", "Google Play Butik", "Indstillinger", "Messenger", "Shizuku"])
 
-    def test_states_and_notes(self):
-        rows = {row[0]: row for row in actions.app_rows(APPS, STATUS)}
-        self.assertEqual(rows["com.android.chrome"][2], "Skjult")
-        self.assertEqual(rows["org.mozilla.firefox"][2], "Synlig")
-        self.assertEqual(rows["com.android.vending"][2], "Fjernet")
-        self.assertIn("Browser", rows["org.mozilla.firefox"][3])
-        self.assertIn("Play Butik", rows["com.android.vending"][3])
-        self.assertIn("Kan styre telefonen", rows["moe.shizuku.privileged.api"][3])
-        self.assertIn("Kan ikke skjules", rows["com.android.settings"][3])
-        self.assertFalse(rows["com.android.settings"][4])
-        self.assertTrue(rows["com.android.chrome"][4])
+    def test_checkboxes(self):
+        rows = self.rows()
+        self.assertTrue(rows["com.android.chrome"]["marked"])
+        self.assertFalse(rows["org.mozilla.firefox"]["marked"])
+        # Apps the phone needs have no checkbox at all.
+        self.assertIsNone(rows["com.android.settings"]["marked"])
+        self.assertIn("Kan ikke skjules", rows["com.android.settings"]["note"])
+
+    def test_unmarked_browsers_and_adb_apps_are_risky(self):
+        rows = self.rows()
+        self.assertTrue(rows["org.mozilla.firefox"]["risky"])
+        self.assertTrue(rows["moe.shizuku.privileged.api"]["risky"])
+        self.assertIn("Kan styre telefonen", rows["moe.shizuku.privileged.api"]["note"])
+        self.assertFalse(rows["com.android.chrome"]["risky"])
+        self.assertFalse(rows["com.facebook.orca"]["risky"])
+
+    def test_notes(self):
+        rows = self.rows()
+        # Locked and marked: being hidden is expected, so no note about it.
+        self.assertEqual(rows["com.android.chrome"]["note"], "Browser")
+        self.assertIn("Fjernet fra telefonen", rows["com.android.vending"]["note"])
+        unlocked = self.rows(dict(STATUS, locked=False))
+        self.assertIn("Skjult", unlocked["com.android.chrome"]["note"])
+
+    def test_marked_but_not_hidden_while_locked(self):
+        apps = [dict(APPS[0], hidden=False)]
+        row = actions.app_rows(apps, STATUS)[0]
+        self.assertIn("Ikke skjult endnu", row["note"])
+
+    def test_hidden_by_messenger_guard(self):
+        status = dict(STATUS, guardedApps=[{"package": "com.facebook.orca", "label": "Messenger"}])
+        messenger = next(app for app in APPS if app["package"] == "com.facebook.orca")
+        row = actions.app_rows([dict(messenger, hidden=True)], status)[0]
+        self.assertIn("Messenger-blokeringen", row["note"])
+
+    def test_only_messenger_has_extra(self):
+        rows = self.rows()
+        self.assertEqual(rows["com.facebook.orca"]["extra"], "Bloker browser: Nej")
+        self.assertEqual([p for p, r in rows.items() if r["extra"]], ["com.facebook.orca"])
+        on = self.rows(dict(STATUS, blockingEnabled=True, ruleCount=2, blockerConnected=True))
+        self.assertEqual(on["com.facebook.orca"]["extra"], "Bloker browser: Ja")
 
     def test_search_matches_name_or_package(self):
-        self.assertEqual([r[0] for r in actions.app_rows(APPS, STATUS, search="fire")], ["org.mozilla.firefox"])
-        self.assertEqual([r[0] for r in actions.app_rows(APPS, STATUS, search="VENDING")], ["com.android.vending"])
+        self.assertEqual(list(self.rows(search="fire")), ["org.mozilla.firefox"])
+        self.assertEqual(list(self.rows(search="VENDING")), ["com.android.vending"])
 
 
 if __name__ == "__main__":

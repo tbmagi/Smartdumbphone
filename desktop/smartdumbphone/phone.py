@@ -96,7 +96,7 @@ def _explain_failure(output):
     if "offline" in text:
         return "Telefonen svarer ikke. Tag USB-kablet ud og i igen."
     if "error while accessing provider" in text or "unknown authority" in text or "could not find provider" in text:
-        return ("Appen på telefonen svarer ikke. Er Smartdumbphone-appen installeret, "
+        return ("Appen på telefonen svarer ikke. Er DumbSmartPhone-appen installeret, "
                 "og er telefonen låst op efter en genstart?")
     first_line = next((line for line in output.splitlines() if line.strip()), "intet svar")
     return "Uventet svar fra telefonen: " + first_line.strip()

@@ -14,8 +14,10 @@ import org.json.JSONObject
  *
  *   adb shell content call --uri content://io.github.tbmagi.smartdumbphone.control --method status
  *
- * Commands: status, list, hide <package>, unhide <package>, lock, unlock, release JA,
- * rules, setrules <base64 JSON>, capture.
+ * Commands: status, list, mark <package>, unmark <package>, lock, unlock, release JA,
+ * rules, setrules <base64 JSON>, setblocking on|off, capture.
+ * A marked app is hidden while the phone is locked and shown while it is open.
+ * ("hide"/"unhide" still work as older names for mark/unmark.)
  * The argument goes in "--arg". The answer is printed as: Result: Bundle[{json={"ok":true,...}}]
  */
 class ControlProvider : ContentProvider() {
@@ -52,8 +54,8 @@ class ControlProvider : ContentProvider() {
         return when (method) {
             "status" -> guard.status()
             "list" -> guard.list()
-            "hide" -> guard.hide(arg)
-            "unhide" -> guard.unhide(arg)
+            "mark", "hide" -> guard.mark(arg)
+            "unmark", "unhide" -> guard.unmark(arg)
             "lock" -> guard.lock()
             "unlock" -> guard.unlock()
             "release" -> guard.release(arg)
